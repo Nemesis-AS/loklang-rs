@@ -1,3 +1,5 @@
+// @legacy! Only here for reference
+
 use crate::utils::{extract_arr, extract_arr_string};
 
 use lofty::flac::{FlacFile, FlacProperties};

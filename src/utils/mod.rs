@@ -1,57 +1,59 @@
+pub mod formatting;
 pub mod static_resolver;
 
-use std::{fs, path::PathBuf};
+use std::{collections::HashSet, time::Duration};
 
-use crate::metadata;
+use tokio::sync::mpsc;
+use tokio::time::sleep;
 
-pub fn scan_dir(dir_path: PathBuf) -> Vec<metadata::AudioMetadata> {
-    let mut info: Vec<metadata::AudioMetadata> = vec![];
+enum Message {
+    Push(String),
+    Ready(String),
+}
 
-    if let Ok(items) = fs::read_dir(dir_path) {
-        for item in items {
-            match item {
-                Ok(entry) => {
-                    let p: PathBuf = entry.path();
+#[derive(Clone)]
+pub struct DebounceQueue {
+    tx: mpsc::UnboundedSender<Message>,
+}
 
-                    if p.is_dir() {
-                        // println!("Found Dir: {}", p.display());
-                        let mut dir_info = scan_dir(p);
-                        info.append(&mut dir_info);
-                    } else {
-                        // println!("Scanning File: {}", p.display());
-                        if let Some(meta) = metadata::get_metadata(p) {
-                            info.push(meta);
+impl DebounceQueue {
+    pub fn new(delay: Duration) -> (Self, mpsc::UnboundedReceiver<String>) {
+        let (tx, mut rx) = mpsc::unbounded_channel::<Message>();
+        let (ready_tx, ready_rx) = mpsc::unbounded_channel::<String>();
+
+        let timer_tx = tx.clone();
+
+        tokio::spawn(async move {
+            let mut pending = HashSet::new();
+
+            while let Some(msg) = rx.recv().await {
+                match msg {
+                    Message::Push(item) => {
+                        if pending.insert(item.clone()) {
+                            let tx = timer_tx.clone();
+
+                            tokio::spawn(async move {
+                                sleep(delay).await;
+                                let _ = tx.send(Message::Ready(item));
+                            });
                         }
                     }
-                }
-                Err(err) => {
-                    println!("An Error Occurred while reading file!\n{:?}", err);
-                    continue;
+                    Message::Ready(item) => {
+                        pending.remove(&item);
+                        let _ = ready_tx.send(item);
+                    }
                 }
             }
-        }
+        });
+
+        (Self { tx }, ready_rx)
     }
 
-    info
-}
-
-// pub fn serialize_string_arr(arr: &Vec<String>) -> String {
-//     let mut out: String = String::new();
-
-//     for item in arr {
-//         if !out.is_empty() {
-//             out.push_str(", ");
-//         }
-//         out.push_str(item);
-//     }
-
-//     out
-// }
-
-pub fn extract_arr(value: &str, split_char: &str) -> Vec<String> {
-    value.split(split_char).map(String::from).collect()
-}
-
-pub fn extract_arr_string(value: String, split_char: &str) -> Vec<String> {
-    value.split(split_char).map(String::from).collect()
+    pub fn push(&self, item: impl Into<String>) -> Result<(), String> {
+        self.tx
+            .send(Message::Push(item.into()))
+            .map_err(|e| match e.0 {
+                Message::Push(item) | Message::Ready(item) => item,
+            })
+    }
 }
