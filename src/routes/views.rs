@@ -1,4 +1,4 @@
-use crate::utils::static_resolver::handle_embedded_file;
+use crate::{Asset, utils::static_resolver::handle_embedded_file};
 use actix_web::{
     get,
     web::{Path, ServiceConfig},
@@ -13,7 +13,17 @@ pub async fn index() -> HttpResponse {
 
 #[get("/{_:.*}")]
 pub async fn dist(path: Path<String>) -> impl Responder {
-    handle_embedded_file(path.as_str())
+    let requested = path.as_str().trim_start_matches('/');
+
+    if Asset::get(requested).is_some() {
+        return handle_embedded_file(requested);
+    }
+
+    if requested.starts_with("_app/") || requested.contains('.') {
+        return handle_embedded_file(requested); // will return 404
+    }
+
+    handle_embedded_file("index.html")
 }
 
 pub fn register(config: &mut ServiceConfig) {

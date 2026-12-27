@@ -1,9 +1,12 @@
-use sqlx::{prelude::FromRow, SqliteConnection};
+use std::collections::HashMap;
+
+use serde::Serialize;
+use sqlx::{prelude::FromRow, Acquire, Row, Sqlite, SqliteConnection};
 use uuid::Uuid;
 
-use crate::{scanner::AudioMetadata, utils::formatting::normalize_name};
+use crate::{db::tracks::TrackRes, scanner::AudioMetadata, utils::formatting::normalize_name};
 
-#[derive(FromRow)]
+#[derive(FromRow, Serialize)]
 pub struct Album {
     pub id: String,
     pub title: String,
@@ -32,6 +35,15 @@ impl Album {
             None
         }
     }
+}
+
+#[derive(FromRow, Serialize)]
+pub struct AlbumRes {
+    #[serde(flatten)]
+    #[sqlx(flatten)]
+    album: Album,
+    #[sqlx(skip)]
+    tracks: Vec<TrackRes>,
 }
 
 async fn find_album_by_name(
@@ -74,3 +86,80 @@ pub async fn find_or_create_album(
 
     Ok(None)
 }
+
+pub async fn get_all_albums<'a, A>(acquire: A) -> Result<Vec<Album>, sqlx::Error>
+where
+    A: Acquire<'a, Database = Sqlite>,
+{
+    let mut conn = acquire.acquire().await?;
+
+    let albums: Vec<Album> = sqlx::query_as("SELECT * FROM albums WHERE deleted_at IS NULL")
+        .fetch_all(&mut *conn)
+        .await?;
+
+    Ok(albums)
+}
+
+pub async fn get_album_by_id<'a, A>(
+    acquire: A,
+    album_id: &str,
+) -> Result<Option<AlbumRes>, sqlx::Error>
+where
+    A: Acquire<'a, Database = Sqlite>,
+{
+    let mut conn = acquire.acquire().await?;
+
+    let album: Option<AlbumRes> =
+        sqlx::query_as("SELECT * FROM albums WHERE id = ? AND deleted_at IS NULL")
+            .bind(album_id)
+            .fetch_optional(&mut *conn)
+            .await?;
+
+    let Some(mut album) = album else {
+        return Ok(None);
+    };
+
+    let mut tracks: Vec<TrackRes> = sqlx::query_as(
+        "SELECT t.*, al.title AS album \
+         FROM tracks AS t \
+         LEFT JOIN albums AS al ON t.album_id = al.id \
+         WHERE t.album_id = ? AND t.deleted_at IS NULL",
+    )
+    .bind(album_id)
+    .fetch_all(&mut *conn)
+    .await?;
+
+    let artist_rows = sqlx::query(
+        "SELECT ta.track_id, ar.artist_name \
+         FROM track_artists AS ta \
+         JOIN artists AS ar ON ar.id = ta.artist_id \
+         JOIN tracks AS t ON t.id = ta.track_id \
+         WHERE t.album_id = ? AND t.deleted_at IS NULL AND ar.deleted_at IS NULL \
+         ORDER BY ar.artist_name",
+    )
+    .bind(album_id)
+    .fetch_all(&mut *conn)
+    .await?;
+
+    let mut artists_by_track: HashMap<String, Vec<String>> = HashMap::new();
+    for row in artist_rows {
+        let track_id: String = row.get(0);
+        let artist_name: String = row.get(1);
+        artists_by_track
+            .entry(track_id)
+            .or_default()
+            .push(artist_name);
+    }
+
+    for track in &mut tracks {
+        if let Some(artists) = artists_by_track.remove(track.id()) {
+            track.set_artists(artists);
+        }
+    }
+
+    album.tracks = tracks;
+
+    Ok(Some(album))
+}
+
+// pub async fn search_albums()

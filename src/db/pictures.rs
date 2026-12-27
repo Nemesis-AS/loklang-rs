@@ -1,5 +1,5 @@
 use md5::Digest;
-use sqlx::{prelude::FromRow, SqliteConnection};
+use sqlx::{prelude::FromRow, Acquire, Sqlite, SqliteConnection};
 use uuid::Uuid;
 
 use crate::scanner::MetaPicture;
@@ -55,4 +55,22 @@ pub async fn find_or_create(
     }
 
     Ok(None)
+}
+
+pub async fn get_picture_by_id<'a, A>(
+    acquire: A,
+    picture_id: &str,
+) -> Result<Option<Picture>, sqlx::Error>
+where
+    A: Acquire<'a, Database = Sqlite>,
+{
+    let mut conn = acquire.acquire().await?;
+
+    let picture: Option<Picture> =
+        sqlx::query_as("SELECT * FROM pictures WHERE id = ?")
+            .bind(picture_id)
+            .fetch_optional(&mut *conn)
+            .await?;
+
+    Ok(picture)
 }

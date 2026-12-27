@@ -6,26 +6,13 @@ build = "build.rs"
 
 [dependencies]
 actix-cors = "0.7.0"
-actix-files = "0.6.2"
-actix-web = "4.3.1"
-base64 = "0.21.4"
-configparser = "3.0.3"
-chrono = { version = "0.4.39", features = ["serde"] }
-# diesel = { version = "2.2.0", features = [
-#     "sqlite",
-#     "returning_clauses_for_sqlite_3_35",
-#     "r2d2",
-#     "uuid",
-#     "serde_json",
-#     "chrono",
-# ] }
-# diesel_migrations = { version = "2.2.0", features = ["sqlite"] }
+actix-files = "0.7.11"
+actix-web = "4.25.0"
+base64 = "0.23.1"
+# configparser = "3.0.3"
+# chrono = { version = "0.4.39", features = ["serde"] }
 lofty = "0.26.0"
-# md5 = "0.8.1"
 mime_guess = "2.0.5"
-# r2d2 = "0.8.10"
-# r2d2_sqlite = "0.22.0"
-# rusqlite = { version = "0.29.0", features = ["bundled"] }
 rust-embed = { version = "8.5.0", features = ["actix"] }
 serde = { version = "1.0.188", features = ["derive"] }
 serde_json = "1.0.105"
@@ -43,4 +30,9 @@ notify = "9.0.1"
 md-5 = "0.11.0"
 hex = "0.4.3"
 time = { version = "0.3.55", features = ["serde"] }
-tokio = { version = "1.55.0", features = ["rt-multi-thread", "macros", "sync", "time"] }
+tokio = { version = "1.55.0", features = [
+  "rt-multi-thread",
+  "macros",
+  "sync",
+  "time",
+] }

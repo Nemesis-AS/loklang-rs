@@ -1,37 +1,30 @@
 use std::path::PathBuf;
 
 use actix_files::NamedFile;
-use actix_web::{error, web, Responder, Result as AResult};
-use diesel::{QueryDsl, RunQueryDsl};
+use actix_web::{error, web, HttpRequest, HttpResponse, Result as AResult};
 
-use crate::db::{
-    models::Song,
-    types::{DbError, DbPool},
-};
+use crate::db::{tracks::get_track_by_id, DbPool};
 
 async fn get_audio_stream(
     path: web::Path<String>,
     pool: web::Data<DbPool>,
-) -> AResult<impl Responder> {
-    let stream_id: String = path.into_inner();
+    req: HttpRequest,
+) -> AResult<HttpResponse> {
+    let track_id: String = path.into_inner();
 
-    let song_data: Song = web::block(move || -> Result<Song, DbError> {
-        use crate::db::schema::songs::dsl::*;
+    let track = get_track_by_id(&**pool, &track_id)
+        .await
+        .map_err(error::ErrorInternalServerError)?;
 
-        let mut conn = pool.get()?;
+    if let Some(track) = track {
+        let path: PathBuf = PathBuf::from(track.get_filepath());
 
-        let res = songs.find(stream_id).first(&mut conn)?;
+        let audio_file = NamedFile::open(path).map_err(error::ErrorInternalServerError)?;
 
-        Ok(res)
-    })
-    .await?
-    .map_err(error::ErrorInternalServerError)?;
-
-    let path: PathBuf = PathBuf::from(&song_data.file_path);
-
-    let audio_file = NamedFile::open_async(path).await.unwrap();
-
-    Ok(audio_file)
+        Ok(audio_file.into_response(&req))
+    } else {
+        Ok(HttpResponse::NotFound().finish())
+    }
 }
 
 pub fn register(config: &mut actix_web::web::ServiceConfig) {

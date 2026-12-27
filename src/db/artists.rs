@@ -1,15 +1,29 @@
-use sqlx::{prelude::FromRow, SqliteConnection};
+use serde::Serialize;
+use sqlx::{prelude::FromRow, Acquire, Sqlite, SqliteConnection};
 use uuid::Uuid;
 
-use crate::{scanner::AudioMetadata, utils::formatting};
+use crate::{
+    db::albums::{self, AlbumRes},
+    scanner::AudioMetadata,
+    utils::formatting,
+};
 
-#[derive(FromRow)]
+#[derive(FromRow, Serialize)]
 pub struct Artist {
     pub id: String,
     #[sqlx(rename = "artist_name")]
     pub name: String,
     pub norm_name: String,
     pub sort_name: Option<String>,
+}
+
+#[derive(FromRow, Serialize)]
+pub struct ArtistRes {
+    #[serde(flatten)]
+    #[sqlx(flatten)]
+    artist: Artist,
+    #[sqlx(skip)]
+    albums: Vec<AlbumRes>,
 }
 
 async fn find_artist_by_name(
@@ -81,4 +95,66 @@ pub async fn insert_artists_from_metadata(
     }
 
     Ok(ids)
+}
+
+pub async fn get_all_artists<'a, A>(acquire: A) -> Result<Vec<Artist>, sqlx::Error>
+where
+    A: Acquire<'a, Database = Sqlite>,
+{
+    let mut conn = acquire.acquire().await?;
+
+    let artists: Vec<Artist> = sqlx::query_as("SELECT * FROM artists WHERE deleted_at IS NULL")
+        .fetch_all(&mut *conn)
+        .await?;
+
+    Ok(artists)
+}
+
+pub async fn get_artist_by_id<'a, A>(
+    acquire: A,
+    artist_id: &str,
+) -> Result<Option<ArtistRes>, sqlx::Error>
+where
+    A: Acquire<'a, Database = Sqlite>,
+{
+    let mut conn = acquire.acquire().await?;
+
+    let artist: Option<ArtistRes> =
+        sqlx::query_as("SELECT * FROM artists WHERE id = ? AND deleted_at IS NULL")
+            .bind(artist_id)
+            .fetch_optional(&mut *conn)
+            .await?;
+
+    let Some(mut artist) = artist else {
+        return Ok(None);
+    };
+
+    let album_ids: Vec<String> = sqlx::query_scalar(
+        "SELECT a.id \
+         FROM albums AS a \
+         WHERE a.deleted_at IS NULL AND ( \
+             EXISTS (SELECT 1 FROM album_artists AS aa WHERE aa.album_id = a.id AND aa.artist_id = ?) \
+             OR EXISTS ( \
+                 SELECT 1 FROM tracks AS t \
+                 JOIN track_artists AS ta ON ta.track_id = t.id \
+                 WHERE t.album_id = a.id AND t.deleted_at IS NULL AND ta.artist_id = ? \
+             ) \
+         ) \
+         ORDER BY a.id",
+    )
+    .bind(artist_id)
+    .bind(artist_id)
+    .fetch_all(&mut *conn)
+    .await?;
+
+    let mut albums: Vec<AlbumRes> = Vec::new();
+    for album_id in album_ids {
+        if let Some(album) = albums::get_album_by_id(&mut *conn, &album_id).await? {
+            albums.push(album);
+        }
+    }
+
+    artist.albums = albums;
+
+    Ok(Some(artist))
 }

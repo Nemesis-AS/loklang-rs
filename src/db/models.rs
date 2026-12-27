@@ -1,3 +1,5 @@
+// @legacy!
+
 use diesel::prelude::*;
 use chrono::NaiveDateTime;
 use serde::{Deserialize, Serialize};

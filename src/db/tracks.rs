@@ -1,4 +1,7 @@
-use sqlx::{Row, SqliteConnection};
+use std::collections::HashMap;
+
+use serde::Serialize;
+use sqlx::{prelude::FromRow, Acquire, Row, Sqlite, SqliteConnection};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
@@ -11,7 +14,7 @@ use crate::{
     scanner::AudioMetadata,
 };
 
-#[derive(sqlx::FromRow)]
+#[derive(FromRow, Serialize)]
 pub struct Track {
     id: String,
     isrc: Option<String>,
@@ -45,6 +48,30 @@ impl Track {
             picture_id: None,
             checksum: meta.checksum,
         }
+    }
+}
+
+#[derive(FromRow, Serialize)]
+pub struct TrackRes {
+    #[serde(flatten)]
+    #[sqlx(flatten)]
+    track: Track,
+    #[sqlx(skip)]
+    artists: Vec<String>,
+    album: String,
+}
+
+impl TrackRes {
+    pub fn id(&self) -> &str {
+        &self.track.id
+    }
+
+    pub fn get_filepath(self) -> String {
+        self.track.filepath
+    }
+
+    pub fn set_artists(&mut self, artists: Vec<String>) {
+        self.artists = artists;
     }
 }
 
@@ -152,8 +179,65 @@ pub async fn remove_by_filepath(
     }
 }
 
-// pub fn get_track() {}
+pub async fn get_all_tracks<'a, A>(acquire: A) -> Result<Vec<TrackRes>, sqlx::Error>
+where
+    A: Acquire<'a, Database = Sqlite>,
+{
+    let mut conn = acquire.acquire().await?;
 
-// pub fn update_track() {}
+    // SELECT t.*, a.title AS album, COALESCE(p.image_data, ap.image_data) AS picture FROM tracks AS t LEFT JOIN albums AS a ON t.album_id = a.id LEFT JOIN pictures AS p ON t.picture_id = p.id LEFT JOIN pictures AS ap ON a.picture_id = ap.id WHERE t.deleted_at IS NULL
 
-// pub fn delete_track() {}
+    let mut tracks: Vec<TrackRes> = sqlx::query_as("SELECT t.*, a.title AS album FROM tracks AS t LEFT JOIN albums AS a ON t.album_id = a.id WHERE t.deleted_at IS NULL")
+        .fetch_all(&mut *conn)
+        .await?;
+
+    let artist_rows = sqlx::query(
+        "SELECT ta.track_id, ar.artist_name FROM track_artists AS ta JOIN artists AS ar ON ar.id = ta.artist_id WHERE ar.deleted_at IS NULL ORDER BY ar.artist_name",
+    )
+    .fetch_all(&mut *conn)
+    .await?;
+
+    let mut artists_by_track: HashMap<String, Vec<String>> = HashMap::new();
+    for row in artist_rows {
+        let track_id: String = row.get(0);
+        let artist_name: String = row.get(1);
+        artists_by_track
+            .entry(track_id)
+            .or_default()
+            .push(artist_name);
+    }
+
+    for track in &mut tracks {
+        if let Some(artists) = artists_by_track.remove(track.id()) {
+            track.set_artists(artists);
+        }
+    }
+
+    Ok(tracks)
+}
+
+pub async fn get_track_by_id<'a, A>(
+    acquire: A,
+    track_id: &str,
+) -> Result<Option<TrackRes>, sqlx::Error>
+where
+    A: Acquire<'a, Database = Sqlite>,
+{
+    let mut conn = acquire.acquire().await?;
+
+    let track: Option<TrackRes> =
+        sqlx::query_as("SELECT t.*, a.title AS album FROM tracks AS t LEFT JOIN albums AS a ON t.album_id = a.id WHERE t.id = ? AND t.deleted_at IS NULL")
+            .bind(&track_id)
+            .fetch_optional(&mut *conn)
+            .await?;
+
+    if let Some(mut track) = track {
+        let artists: Vec<String> = sqlx::query("SELECT a.artist_name FROM track_artists AS ta JOIN artists AS a ON ta.artist_id = a.id WHERE ta.track_id = ?").bind(&track_id).fetch_all(&mut *conn).await?.iter().map(|row| row.get(0) ).collect();
+
+        track.artists = artists;
+
+        Ok(Some(track))
+    } else {
+        Ok(track)
+    }
+}

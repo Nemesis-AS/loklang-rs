@@ -1,33 +1,33 @@
 mod db;
 // mod metadata;
-// mod routes;
+mod routes;
 mod scanner;
 mod utils;
 
-// use actix_web::{web::Data, App, HttpServer};
+use actix_web::{web::Data, App, HttpServer};
 
-// use actix_cors::Cors;
+use actix_cors::Cors;
 
 // use configparser::ini::Ini;
 
 // use r2d2::Pool;
 // use r2d2_sqlite::{self, SqliteConnectionManager};
 
-// use routes::register;
+use routes::register;
 
 // use std::path::PathBuf;
-use std::{fs::create_dir_all, thread};
+use std::fs::create_dir_all;
 
 use scanner::scan_dir;
 
-// use rust_embed::Embed;
+use rust_embed::Embed;
 
 // use crate::db::run_migrations;
 use crate::{db::DbPool, scanner::watcher::LibraryWatcher};
 
-// #[derive(Embed)]
-// #[folder = "static/"]
-// pub struct Asset;
+#[derive(Embed)]
+#[folder = "static/"]
+pub struct Asset;
 
 // fn setup_db(pool: &DbPool, config: &HashMap<String, Option<String>>) {
 //     // db::create_tables(pool).await;
@@ -68,9 +68,6 @@ use crate::{db::DbPool, scanner::watcher::LibraryWatcher};
 async fn main() -> std::io::Result<()> {
     create_dir_all("./data")?;
 
-    // let manager = SqliteConnectionManager::file("data/db.sqlite");
-    // let pool = Pool::new(manager).unwrap();
-
     let pool: DbPool = db::init_db()
         .await
         .expect("[error] Failed to initialize DB Pool");
@@ -78,38 +75,19 @@ async fn main() -> std::io::Result<()> {
     db::run_migrations(&pool).await.unwrap();
 
     // let config = load_config();
-    // run_migrations(&pool)
-    //     .await
-    //     .expect("[Error] Failed to run migrations");
 
-    let base_path = "D:\\Music\\Test";
+    let base_path = "D:\\Music\\Test"; // /Ravator - Sajna Ve (2025) [96kHz 24bit]
 
     let watcher = LibraryWatcher::create(base_path, pool.clone());
 
-    let handle = thread::spawn(async move || {
+    tokio::spawn(async move {
         watcher.run().await;
     });
 
-    scan_dir(base_path, &pool).await; // /Ravator - Sajna Ve (2025) [96kHz 24bit]
-
-    handle.join().unwrap().await;
-
-    // watch_filesystem("D:/Music/Test").await;
-
-    // let mut conn = pool.acquire().await.unwrap();
-    // let res = find_artist_by_name(&mut *conn, "fred again")
-    //     .await
-    //     .unwrap();
-    // if let Some(artist) = res {
-    //     println!("Found artist: {}", artist.id);
-    // } else {
-    //     println!("Could not find artist");
-    // }
-
-    // println!("Config: {}")
-
-    // Add metadata to DB
-    // setup_db(&pool, &config);
+    let scanner_pool = pool.clone();
+    tokio::spawn(async move {
+        scan_dir(base_path, &scanner_pool).await;
+    });
 
     // let port: u16 = config
     //     .get("port")
@@ -119,20 +97,20 @@ async fn main() -> std::io::Result<()> {
     //     .parse()
     //     .unwrap();
 
-    // const PORT: u16 = 8080;
+    const PORT: u16 = 8080;
 
-    // println!("Started server at PORT {}!", PORT);
-    // HttpServer::new(move || {
-    //     let cors: Cors = Cors::permissive();
+    println!("Started server at PORT {}!", PORT);
+    HttpServer::new(move || {
+        let cors: Cors = Cors::permissive();
 
-    //     App::new()
-    //         .wrap(cors)
-    //         .app_data(Data::new(pool.clone()))
-    //         .configure(register)
-    // })
-    // .bind(("0.0.0.0", PORT))?
-    // .run()
-    // .await?;
+        App::new()
+            .wrap(cors)
+            .app_data(Data::new(pool.clone()))
+            .configure(register)
+    })
+    .bind(("0.0.0.0", PORT))?
+    .run()
+    .await?;
 
     Ok(())
 }
