@@ -101,7 +101,7 @@ pub async fn insert_album_artists_from_metadata(
 ) -> Result<Vec<String>, sqlx::Error> {
     let mut ids: Vec<String> = Vec::new();
 
-    for artist in meta.artists.clone() {
+    for artist in meta.album_artists.clone() {
         let row = find_or_create_artist(&mut *conn, &artist, None).await?;
 
         if let Some(artist_id) = row {

@@ -25,6 +25,7 @@ CREATE TABLE albums (
   picture_id TEXT,
   total_tracks INTEGER,
   total_discs INTEGER,
+  release_year TEXT,
 
   deleted_at INTEGER,
   

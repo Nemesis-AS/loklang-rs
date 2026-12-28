@@ -14,6 +14,7 @@ pub struct Album {
     pub picture_id: Option<String>,
     pub total_tracks: Option<u32>,
     pub total_discs: Option<u32>,
+    pub release_year: Option<String>,
 }
 
 impl Album {
@@ -22,6 +23,7 @@ impl Album {
 
         if !norm_album.is_empty() {
             let id: Uuid = Uuid::new_v4();
+            let release_year = meta.year.trim();
 
             Some(Self {
                 id: id.to_string(),
@@ -30,6 +32,7 @@ impl Album {
                 picture_id: picture_id,
                 total_discs: meta.disc_total,
                 total_tracks: meta.track_total,
+                release_year: (!release_year.is_empty()).then(|| release_year.to_string()),
             })
         } else {
             None
@@ -42,6 +45,8 @@ pub struct AlbumRes {
     #[serde(flatten)]
     #[sqlx(flatten)]
     album: Album,
+    #[sqlx(skip)]
+    artists: Vec<String>,
     #[sqlx(skip)]
     tracks: Vec<TrackRes>,
 }
@@ -70,13 +75,14 @@ pub async fn find_or_create_album(
             return Ok(Some(alb.id));
         } else {
             // Create new album
-            sqlx::query("INSERT INTO albums (id, title, norm_name, picture_id, total_tracks, total_discs) VALUES (?, ?, ?, ?, ?, ?)")
+            sqlx::query("INSERT INTO albums (id, title, norm_name, picture_id, total_tracks, total_discs, release_year) VALUES (?, ?, ?, ?, ?, ?, ?)")
                 .bind(&album.id)
                 .bind(album.title)
                 .bind(album.norm_name)
                 .bind(album.picture_id)
                 .bind(album.total_tracks)
                 .bind(album.total_discs)
+                .bind(album.release_year)
                 .execute(&mut *conn)
                 .await?;
 
@@ -118,6 +124,17 @@ where
     let Some(mut album) = album else {
         return Ok(None);
     };
+
+    album.artists = sqlx::query_scalar(
+        "SELECT ar.artist_name \
+         FROM album_artists AS aa \
+         JOIN artists AS ar ON ar.id = aa.artist_id \
+         WHERE aa.album_id = ? AND ar.deleted_at IS NULL \
+         ORDER BY ar.artist_name",
+    )
+    .bind(album_id)
+    .fetch_all(&mut *conn)
+    .await?;
 
     let mut tracks: Vec<TrackRes> = sqlx::query_as(
         "SELECT t.*, al.title AS album \
