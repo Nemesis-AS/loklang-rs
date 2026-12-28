@@ -8,7 +8,7 @@ use uuid::Uuid;
 use crate::{
     db::{
         albums::{self, Album},
-        artists::insert_artists_from_metadata,
+        artists::{insert_album_artists_from_metadata, insert_track_artists_from_metadata},
         pictures, DbPool,
     },
     scanner::AudioMetadata,
@@ -79,16 +79,28 @@ async fn find_by_checksum(
     conn: &mut SqliteConnection,
     checksum: &str,
 ) -> Option<(String, Option<i64>)> {
-    let res = sqlx::query(
-        "SELECT id, deleted_at FROM tracks WHERE checksum = ? AND checksum IS NOT NULL",
-    )
-    .bind(checksum)
-    .fetch_optional(conn)
-    .await
-    .expect("[error] failed to search db");
+    let res = sqlx::query("SELECT id, deleted_at FROM tracks WHERE checksum = ?")
+        .bind(checksum)
+        .fetch_optional(conn)
+        .await
+        .expect("[error] failed to search db");
 
     if let Some(row) = res {
         Some((row.get(0), row.get(1)))
+    } else {
+        None
+    }
+}
+
+async fn find_by_filepath(conn: &mut SqliteConnection, filepath: &str) -> Option<String> {
+    let res = sqlx::query("SELECT id FROM tracks WHERE filepath = ?")
+        .bind(filepath)
+        .fetch_optional(conn)
+        .await
+        .expect("[error] failed to search db");
+
+    if let Some(row) = res {
+        Some(row.get(0))
     } else {
         None
     }
@@ -121,7 +133,11 @@ pub async fn insert_track_from_metadata(
         return Ok(track_id);
     }
 
-    // @todo! Handle cases where metadata may have changed
+    if let Some(track_id) = find_by_filepath(&mut *tx, &track_data.filepath).await {
+        // Track exists, but data has changed
+        track.id = track_id;
+    }
+
     let pic_id = pictures::find_or_create(&mut *tx, &track_data.pictures).await?;
     track.picture_id = pic_id.clone();
 
@@ -130,9 +146,13 @@ pub async fn insert_track_from_metadata(
         track.album_id = album_id;
     }
 
+    if let Some(album_id) = &track.album_id {
+        insert_album_artists_from_metadata(&mut *tx, &track_data, album_id).await?;
+    }
+
     let t_id = insert(&mut *tx, track).await?;
 
-    insert_artists_from_metadata(&mut *tx, &track_data, &t_id).await?;
+    insert_track_artists_from_metadata(&mut *tx, &track_data, &t_id).await?;
 
     tx.commit().await?;
 
@@ -140,7 +160,8 @@ pub async fn insert_track_from_metadata(
 }
 
 async fn insert(conn: &mut SqliteConnection, track: Track) -> Result<String, sqlx::Error> {
-    sqlx::query("INSERT INTO tracks (id, filepath, isrc, title, duration, rating, album_id, picture_id, instrumental, track_number, disc_number, checksum) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+    // Also inserting null for replacements. If a file is deleted and an updated file is put in the same path, this ensures that the new file shows up with the same id and is not marked as deleted
+    sqlx::query("INSERT OR REPLACE INTO tracks (id, filepath, isrc, title, duration, rating, album_id, picture_id, instrumental, track_number, disc_number, checksum, deleted_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)")
         .bind(&track.id)
         .bind(track.filepath)
         .bind(track.isrc)

@@ -70,7 +70,7 @@ pub async fn find_or_create_artist(
     Ok(None)
 }
 
-pub async fn insert_artists_from_metadata(
+pub async fn insert_track_artists_from_metadata(
     conn: &mut SqliteConnection,
     meta: &AudioMetadata,
     track_id: &str,
@@ -88,7 +88,29 @@ pub async fn insert_artists_from_metadata(
                 .execute(&mut *conn)
                 .await?;
 
-            // @todo! Also add the artist to the album if not already added
+            ids.push(artist_id);
+        }
+    }
+    Ok(ids)
+}
+
+pub async fn insert_album_artists_from_metadata(
+    conn: &mut SqliteConnection,
+    meta: &AudioMetadata,
+    album_id: &str,
+) -> Result<Vec<String>, sqlx::Error> {
+    let mut ids: Vec<String> = Vec::new();
+
+    for artist in meta.artists.clone() {
+        let row = find_or_create_artist(&mut *conn, &artist, None).await?;
+
+        if let Some(artist_id) = row {
+            // Add artists <--> albums record
+            sqlx::query("INSERT OR IGNORE INTO album_artists VALUES(?, ?)")
+                .bind(album_id)
+                .bind(&artist_id)
+                .execute(&mut *conn)
+                .await?;
 
             ids.push(artist_id);
         }
@@ -132,17 +154,10 @@ where
     let album_ids: Vec<String> = sqlx::query_scalar(
         "SELECT a.id \
          FROM albums AS a \
-         WHERE a.deleted_at IS NULL AND ( \
-             EXISTS (SELECT 1 FROM album_artists AS aa WHERE aa.album_id = a.id AND aa.artist_id = ?) \
-             OR EXISTS ( \
-                 SELECT 1 FROM tracks AS t \
-                 JOIN track_artists AS ta ON ta.track_id = t.id \
-                 WHERE t.album_id = a.id AND t.deleted_at IS NULL AND ta.artist_id = ? \
-             ) \
-         ) \
+         WHERE a.deleted_at IS NULL \
+         AND EXISTS (SELECT 1 FROM album_artists AS aa WHERE aa.album_id = a.id AND aa.artist_id = ?) \
          ORDER BY a.id",
     )
-    .bind(artist_id)
     .bind(artist_id)
     .fetch_all(&mut *conn)
     .await?;

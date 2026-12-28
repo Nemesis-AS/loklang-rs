@@ -9,6 +9,7 @@ pub struct Picture {
     pub id: String,
     pub mime: Option<String>,
     pub image_data: Vec<u8>,
+    #[allow(dead_code)]
     pub content_hash: String,
 }
 

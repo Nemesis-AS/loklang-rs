@@ -1,4 +1,4 @@
-use std::{fs::File, io::Seek, path::Path};
+use std::{fs::File, io::Seek, path::Path, vec};
 
 use lofty::{
     config::ParseOptions,
@@ -142,11 +142,8 @@ pub fn parse_mp3(filepath: &Path) -> Option<AudioMetadata> {
                 // @todo()! Missing Genre, Duration;
                 match frame.id_str() {
                     "TIT1" | "TIT2" => meta.title = decode_text_frame(frame),
-                    "TPE1" | "TPE2" => {
-                        let artists = decode_text_frame(frame);
-                        meta.artists = vec![artists.clone()];
-                        meta.album_artists = meta.artists.clone();
-                    }
+                    "TPE1" => meta.artists = vec![decode_text_frame(frame)],
+                    "TPE2" => meta.album_artists = vec![decode_text_frame(frame)],
                     "TRCK" => {
                         let frame_val = decode_text_frame(frame);
 
