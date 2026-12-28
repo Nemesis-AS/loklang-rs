@@ -1,34 +1,47 @@
-<script>
-	let playlist = {
-        id: 1,
-        name: "My Playlist",
-        tracks: [
-            {
-                id: '1',
-                title: 'Track 1',
-                artist: 'Artist 1',
-                album: 'Album 1',
-                duration: 180,
-                image: '/404.png'
-            },
-            {
-                id: '2',
-                title: 'Track 2',
-                artist: 'Artist 2',
-                album: 'Album 2',
-                duration: 210,
-                image: '/404.png'
-            },
-            {
-                id: '3',
-                title: 'Track 3',
-                artist: 'Artist 3',
-                album: 'Album 3',
-                duration: 195,
-                image: '/404.png'
-            }
-        ]
-    };
+<script lang="ts">
+	interface DemoPlaylist {
+		id: number;
+		name: string;
+		tracks: {
+			id: string;
+			title: string;
+			artist: string;
+			album: string;
+			duration: number;
+			image: string;
+		}[];
+	}
+
+	const playlist: DemoPlaylist = {
+		id: 1,
+		name: 'My Playlist',
+		tracks: [
+			{
+				id: '1',
+				title: 'Track 1',
+				artist: 'Artist 1',
+				album: 'Album 1',
+				duration: 180,
+				image: '/404.png'
+			},
+			{
+				id: '2',
+				title: 'Track 2',
+				artist: 'Artist 2',
+				album: 'Album 2',
+				duration: 210,
+				image: '/404.png'
+			},
+			{
+				id: '3',
+				title: 'Track 3',
+				artist: 'Artist 3',
+				album: 'Album 3',
+				duration: 195,
+				image: '/404.png'
+			}
+		]
+	};
 </script>
 
 <div>
@@ -37,7 +50,7 @@
 		<p>Empty playlist</p>
 	{:else}
 		<div class="space-y-2">
-			{#each playlist.tracks as track}
+			{#each playlist.tracks as track (track.id)}
 				<div class="flex cursor-pointer items-center justify-between rounded p-2 hover:bg-gray-100">
 					<div>
 						<h3 class="font-semibold">{track.title}</h3>

@@ -1,10 +1,10 @@
-<script>
+<script lang="ts">
 	import '../app.css';
 
-	import Sidebar from '$lib/components/layout/Sidebar.svelte';
-	import Player from '$lib/components/layout/Player.svelte';
-	import TrackInfoPanel from '$lib/components/layout/TrackInfoPanel.svelte';
-	import LyricsPanel from '$lib/components/layout/LyricsPanel.svelte';
+	import LyricsPanel from '#lib/components/layout/LyricsPanel.svelte';
+	import Player from '#lib/components/layout/Player.svelte';
+	import Sidebar from '#lib/components/layout/Sidebar.svelte';
+	import TrackInfoPanel from '#lib/components/layout/TrackInfoPanel.svelte';
 
 	let { children } = $props();
 </script>

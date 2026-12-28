@@ -1,4 +1,5 @@
-<script>
+<script lang="ts">
+	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 
 	import Icon from '@iconify/svelte';
@@ -8,9 +9,9 @@
 		{ href: '/albums', label: 'Albums', icon: 'lucide:disc' },
 		{ href: '/artists', label: 'Artists', icon: 'lucide:user' },
 		{ href: '/favorites', label: 'Favorites', icon: 'lucide:heart' }
-	];
+	] as const;
 
-	// @todo! Remove this dummy data
+	// @todo! Remove this dummy data once playlist endpoints exist.
 	const playlists = [
 		{
 			id: 1,
@@ -47,12 +48,12 @@
 
 <div class="hidden w-64 overflow-y-auto bg-gray-100 p-4 md:block">
 	<nav class="space-y-2">
-		<h1 class="text-center font-Doto uppercase text-2xl font-extrabold py-2">Loklang</h1>
+		<h1 class="py-2 text-center font-Doto text-2xl font-extrabold uppercase">Loklang</h1>
 
-		{#each links as link}
+		{#each links as link (link.href)}
 			<a
-				href={link.href}
-				class={`flex items-center space-x-2 rounded px-2 py-1 hover:bg-gray-200 ${page.url.pathname === link.href && 'bg-gray-200 font-semibold'}`}
+				href={resolve(link.href)}
+				class={`flex items-center space-x-2 rounded px-2 py-1 hover:bg-gray-200 ${page.url.pathname === link.href ? 'bg-gray-200 font-semibold' : ''}`}
 			>
 				<Icon icon={link.icon} class="size-5" />
 				<span>{link.label}</span>
@@ -61,10 +62,10 @@
 
 		<div class="pt-4">
 			<h3 class="mb-2 font-semibold">Playlists</h3>
-			{#each playlists as playlist}
+			{#each playlists as playlist (playlist.id)}
 				<a
-					href={`/playlist/${playlist.id}`}
-					class={`flex items-center space-x-2 rounded px-2 py-1 hover:bg-gray-200 ${page.url.pathname === `/playlist/${playlist.id}` && 'bg-gray-200 font-semibold'}`}
+					href={resolve('/playlist/[id]', { id: String(playlist.id) })}
+					class={`flex items-center space-x-2 rounded px-2 py-1 hover:bg-gray-200 ${page.url.pathname === resolve('/playlist/[id]', { id: String(playlist.id) }) ? 'bg-gray-200 font-semibold' : ''}`}
 				>
 					<Icon icon="lucide:list" class="size-5" />
 					<span>{playlist.name}</span>
