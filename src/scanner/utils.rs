@@ -1,7 +1,7 @@
-use std::{fs::File, io::Read};
+use std::{fs::File, io::{BufReader, Read}};
 
 use lofty::{id3::v2::Frame, picture::MimeType};
-use md5::{Digest, Md5};
+use xxhash_rust::xxh3::Xxh3;
 
 use crate::scanner::MetaPicture;
 
@@ -28,12 +28,13 @@ pub fn decode_picture_frame(frame: &Frame) -> Vec<MetaPicture> {
     }
 }
 
-pub fn hash_file(content: &mut File) -> String {
-    let mut hasher = Md5::new();
-    let mut buffer = [0u8; 60 * 1024];
+pub fn hash_file(file: &mut File) -> String {
+    let mut reader = BufReader::new(file);
+    let mut hasher = Xxh3::new();
+    let mut buffer = [0u8; 64 * 1024];
 
     loop {
-        let bytes_read = content.read(&mut buffer).unwrap();
+        let bytes_read = reader.read(&mut buffer).unwrap();
 
         if bytes_read == 0 {
             break;
@@ -42,7 +43,7 @@ pub fn hash_file(content: &mut File) -> String {
         hasher.update(&buffer[..bytes_read]);
     }
 
-    hex::encode(hasher.finalize())
+    format!("{:016x}", hasher.digest())
 }
 
 // @debug

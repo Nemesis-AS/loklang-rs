@@ -9,8 +9,6 @@ actix-cors = "0.7.0"
 actix-files = "0.7.11"
 actix-web = "4.25.0"
 base64 = "0.23.1"
-# configparser = "3.0.3"
-# chrono = { version = "0.4.39", features = ["serde"] }
 lofty = "0.26.0"
 mime_guess = "2.0.5"
 rust-embed = { version = "8.5.0", features = ["actix"] }
@@ -27,8 +25,6 @@ sqlx = { version = "0.9.1", features = [
 unicode-normalization = "0.1.25"
 walkdir = "3.1.1"
 notify = "9.0.1"
-md-5 = "0.11.0"
-hex = "0.4.3"
 time = { version = "0.3.55", features = ["serde"] }
 tokio = { version = "1.55.0", features = [
   "rt-multi-thread",
@@ -36,3 +32,4 @@ tokio = { version = "1.55.0", features = [
   "sync",
   "time",
 ] }
+xxhash-rust = { version = "0.8.21", features = ["xxh3"] }

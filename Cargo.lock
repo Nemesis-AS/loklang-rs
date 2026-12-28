@@ -1232,9 +1232,7 @@ dependencies = [
  "actix-files",
  "actix-web",
  "base64 0.23.1",
- "hex",
  "lofty",
- "md-5",
  "mime_guess",
  "notify",
  "rust-embed",
@@ -1246,6 +1244,7 @@ dependencies = [
  "unicode-normalization",
  "uuid",
  "walkdir 3.1.1",
+ "xxhash-rust",
 ]
 
 [[package]]

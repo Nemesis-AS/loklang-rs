@@ -1,6 +1,6 @@
-use md5::Digest;
 use sqlx::{prelude::FromRow, Acquire, Sqlite, SqliteConnection};
 use uuid::Uuid;
+use xxhash_rust::xxh3::xxh3_64;
 
 use crate::scanner::MetaPicture;
 
@@ -31,9 +31,7 @@ pub async fn find_or_create(
 ) -> Result<Option<String>, sqlx::Error> {
     for pic in pictures {
         if pic.picture_type == 3 {
-            let mut hasher = md5::Md5::new();
-            hasher.update(&pic.data);
-            let content_hash: String = hex::encode(hasher.finalize());
+            let content_hash: String = format!("{:016x}", xxh3_64(&pic.data));
 
             let row: Option<Picture> = find_picture_by_hash(&mut *conn, &content_hash).await?;
 
