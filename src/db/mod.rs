@@ -7,6 +7,7 @@ use sqlx::{
 pub mod albums;
 pub mod artists;
 pub mod pictures;
+pub mod playlists;
 pub mod tracks;
 
 static MIGRATOR: Migrator = sqlx::migrate!();

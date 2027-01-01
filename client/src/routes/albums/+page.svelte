@@ -30,7 +30,12 @@
 						alt="{album.title} cover"
 						class="aspect-square w-full rounded-md object-cover"
 					/>
-					<span class="truncate font-semibold">{album.title}</span>
+					<div class="min-w-0">
+						<p class="truncate font-semibold">{album.title}</p>
+						{#if album.artists.length > 0}
+							<p class="truncate text-sm text-gray-500">{album.artists[0]}</p>
+						{/if}
+					</div>
 				</a>
 			{/each}
 		</div>

@@ -41,6 +41,15 @@ impl Album {
 }
 
 #[derive(FromRow, Serialize)]
+pub struct AlbumWithArtists {
+    #[serde(flatten)]
+    #[sqlx(flatten)]
+    album: Album,
+    #[sqlx(skip)]
+    artists: Vec<String>,
+}
+
+#[derive(FromRow, Serialize)]
 pub struct AlbumRes {
     #[serde(flatten)]
     #[sqlx(flatten)]
@@ -93,15 +102,42 @@ pub async fn find_or_create_album(
     Ok(None)
 }
 
-pub async fn get_all_albums<'a, A>(acquire: A) -> Result<Vec<Album>, sqlx::Error>
+pub async fn get_all_albums<'a, A>(acquire: A) -> Result<Vec<AlbumWithArtists>, sqlx::Error>
 where
     A: Acquire<'a, Database = Sqlite>,
 {
     let mut conn = acquire.acquire().await?;
 
-    let albums: Vec<Album> = sqlx::query_as("SELECT * FROM albums WHERE deleted_at IS NULL")
-        .fetch_all(&mut *conn)
-        .await?;
+    let mut albums: Vec<AlbumWithArtists> =
+        sqlx::query_as("SELECT * FROM albums WHERE deleted_at IS NULL")
+            .fetch_all(&mut *conn)
+            .await?;
+
+    let artist_rows = sqlx::query(
+        "SELECT aa.album_id, ar.artist_name \
+         FROM album_artists AS aa \
+         JOIN artists AS ar ON ar.id = aa.artist_id \
+         WHERE ar.deleted_at IS NULL \
+         ORDER BY ar.artist_name",
+    )
+    .fetch_all(&mut *conn)
+    .await?;
+
+    let mut artists_by_album: HashMap<String, Vec<String>> = HashMap::new();
+    for row in artist_rows {
+        let album_id: String = row.get(0);
+        let artist_name: String = row.get(1);
+        artists_by_album
+            .entry(album_id)
+            .or_default()
+            .push(artist_name);
+    }
+
+    for album in &mut albums {
+        if let Some(artists) = artists_by_album.remove(&album.album.id) {
+            album.artists = artists;
+        }
+    }
 
     Ok(albums)
 }

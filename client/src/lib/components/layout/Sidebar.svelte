@@ -3,6 +3,8 @@
 	import { page } from '$app/state';
 
 	import Icon from '@iconify/svelte';
+	import type { PlaylistRes } from '#lib';
+	import CreatePlaylistModal from '#lib/components/CreatePlaylistModal.svelte';
 
 	const links = [
 		{ href: '/', label: 'Tracks', icon: 'lucide:music' },
@@ -11,39 +13,7 @@
 		{ href: '/favorites', label: 'Favorites', icon: 'lucide:heart' }
 	] as const;
 
-	// @todo! Remove this dummy data once playlist endpoints exist.
-	const playlists = [
-		{
-			id: 1,
-			name: 'My Playlist',
-			tracks: [
-				{
-					id: '1',
-					title: 'Track 1',
-					artist: 'Artist 1',
-					album: 'Album 1',
-					duration: 180,
-					image: '/404.png'
-				},
-				{
-					id: '2',
-					title: 'Track 2',
-					artist: 'Artist 2',
-					album: 'Album 2',
-					duration: 210,
-					image: '/404.png'
-				},
-				{
-					id: '3',
-					title: 'Track 3',
-					artist: 'Artist 3',
-					album: 'Album 3',
-					duration: 195,
-					image: '/404.png'
-				}
-			]
-		}
-	];
+	const { playlists }: { playlists: PlaylistRes[] } = $props();
 </script>
 
 <div class="hidden w-64 overflow-y-auto bg-gray-100 p-4 md:block">
@@ -60,15 +30,18 @@
 			</a>
 		{/each}
 
-		<div class="pt-4">
-			<h3 class="mb-2 font-semibold">Playlists</h3>
+		<div class="pt-4 space-y-1">
+			<div class="mb-2 flex items-center justify-between">
+				<h3 class="font-semibold">Playlists</h3>
+				<CreatePlaylistModal />
+			</div>
 			{#each playlists as playlist (playlist.id)}
 				<a
 					href={resolve('/playlist/[id]', { id: String(playlist.id) })}
 					class={`flex items-center space-x-2 rounded px-2 py-1 hover:bg-gray-200 ${page.url.pathname === resolve('/playlist/[id]', { id: String(playlist.id) }) ? 'bg-gray-200 font-semibold' : ''}`}
 				>
-					<Icon icon="lucide:list" class="size-5" />
-					<span>{playlist.name}</span>
+					<Icon icon="lucide:list-music" class="size-5" />
+					<span>{playlist.title}</span>
 				</a>
 			{/each}
 		</div>

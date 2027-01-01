@@ -26,10 +26,10 @@ export interface Album {
 	total_tracks: number | null;
 	total_discs: number | null;
 	release_year: string | null;
+	artists: string[];
 }
 
 export interface AlbumRes extends Album {
-	artists: string[];
 	tracks: TrackRes[];
 }
 
@@ -42,4 +42,25 @@ export interface Artist {
 
 export interface ArtistRes extends Artist {
 	albums: AlbumRes[];
+}
+
+export interface Playlist {
+	id: string;
+	title: string;
+}
+
+export interface PlaylistRes extends Playlist {
+	track_count: number;
+}
+
+export interface PlaylistTrack extends TrackRes {
+	position: number;
+}
+
+export interface PlaylistDetail extends Playlist {
+	tracks: PlaylistTrack[];
+}
+
+export interface CreatePlaylistRes {
+	id: string;
 }

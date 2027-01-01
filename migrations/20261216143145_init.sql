@@ -74,6 +74,24 @@ CREATE TABLE lyrics (
   UNIQUE (track_id, synced)
 );
 
+CREATE TABLE playlists (
+  id TEXT NOT NULL PRIMARY KEY,
+  title TEXT NOT NULL,
+
+  created_at TIMESTAMP NOT NULL DEFAULT(unixepoch())
+);
+
+CREATE TABLE playlist_tracks (
+  playlist_id TEXT NOT NULL,
+  track_id TEXT NOT NULL,
+  position INTEGER NOT NULL,
+
+  FOREIGN KEY (playlist_id) REFERENCES playlists(id) ON DELETE CASCADE,
+  FOREIGN KEY (track_id) REFERENCES tracks(id) ON DELETE CASCADE,
+  PRIMARY KEY (playlist_id, track_id, position),
+  UNIQUE (playlist_id, position)
+);
+
 CREATE INDEX idx_track_artists_artist
 ON track_artists(artist_id);
 
@@ -88,3 +106,6 @@ ON albums(picture_id);
 
 CREATE INDEX idx_lyrics_track
 ON lyrics(track_id);
+
+CREATE INDEX idx_playlist_track_playlist
+ON playlist_tracks(playlist_id);

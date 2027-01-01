@@ -2,9 +2,8 @@
 	import Icon from '@iconify/svelte';
 
 	import CoverArt from '#lib/components/ui/CoverArt.svelte';
-	import IconButton from '#lib/components/ui/IconButton.svelte';
+	import TrackList from '#lib/components/TrackList.svelte';
 
-	import { playTrack } from '#lib/playback/playerState.svelte.js';
 	import { formatArtists, formatDuration } from '#lib/utils/format.js';
 
 	import type { PageData } from './$types';
@@ -79,29 +78,11 @@
 		<div class="px-6 pt-4">
 			<h2 class="px-2 py-2 text-xl font-semibold">Tracks</h2>
 
-			<div class="space-y-2 divide-y divide-gray-200">
-				{#if tracks.length > 0}
-					{#each tracks as track (track.id)}
-						<div class="flex items-center justify-between rounded p-2">
-							<div class="flex items-center gap-4">
-								<IconButton onclick={() => playTrack(track)}>
-									<Icon icon="lucide:play" class="size-5" />
-								</IconButton>
-
-								<div>
-									<h3 class="font-semibold">{track.title}</h3>
-									<p class="text-sm text-gray-600">{formatArtists(track.artists)}</p>
-								</div>
-							</div>
-							<p class="text-sm text-gray-500">
-								{formatDuration(track.duration)}
-							</p>
-						</div>
-					{/each}
-				{:else}
-					<p>No tracks to display</p>
-				{/if}
-			</div>
+			{#if tracks.length > 0}
+				<TrackList {tracks} showAlbum={false} />
+			{:else}
+				<p>No tracks to display</p>
+			{/if}
 		</div>
 	</div>
 {/if}

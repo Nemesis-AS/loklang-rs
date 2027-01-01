@@ -98,6 +98,76 @@ describe('createApiWithBase', () => {
 		expect(api.streamUrl('track/with space')).toBe(`${baseUrl}stream/track%2Fwith%20space`);
 	});
 
+	it('loads playlist details and preserves a null response', async () => {
+		const playlist = {
+			id: 'playlist-1',
+			title: 'Road Trip',
+			tracks: [{ ...track, position: 1024 }]
+		};
+		const fetchMock = mockFetch((url) => {
+			if (url === `${baseUrl}playlists/playlist-1`) return jsonResponse(playlist);
+			if (url === `${baseUrl}playlists/missing`) return jsonResponse(null);
+			if (url === `${baseUrl}playlists/with%20space`) return jsonResponse(null);
+			return jsonResponse(null, 404);
+		});
+		const api = createApiWithBase(baseUrl, fetchMock as unknown as typeof fetch);
+
+		await expect(api.getPlaylist('playlist-1')).resolves.toEqual(playlist);
+		await expect(api.getPlaylist('missing')).resolves.toBeNull();
+		await expect(api.getPlaylist('with space')).resolves.toBeNull();
+		expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+			`${baseUrl}playlists/playlist-1`,
+			`${baseUrl}playlists/missing`,
+			`${baseUrl}playlists/with%20space`
+		]);
+	});
+
+	it('creates a playlist with a JSON PUT request', async () => {
+		const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+			expect(String(input)).toBe(`${baseUrl}playlists`);
+			expect(init).toMatchObject({
+				method: 'PUT',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ title: 'Road Trip' })
+			});
+			return jsonResponse({ id: 'playlist-1' });
+		});
+		const api = createApiWithBase(baseUrl, fetchMock as unknown as typeof fetch);
+
+		await expect(api.createPlaylist('Road Trip')).resolves.toEqual({ id: 'playlist-1' });
+		expect(fetchMock).toHaveBeenCalledOnce();
+	});
+
+	it('removes a track from a playlist at a given position', async () => {
+		const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+			expect(String(input)).toBe(`${baseUrl}playlists/playlist%2F1/tracks/track%2F1?position=1024`);
+			expect(init).toMatchObject({ method: 'DELETE' });
+			return jsonResponse({ id: 'playlist/1' });
+		});
+		const api = createApiWithBase(baseUrl, fetchMock as unknown as typeof fetch);
+
+		await expect(
+			api.removeTrackFromPlaylist('playlist/1', 'track/1', 1024)
+		).resolves.toBeUndefined();
+		expect(fetchMock).toHaveBeenCalledOnce();
+	});
+
+	it('adds a track to a playlist with a JSON PUT request', async () => {
+		const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+			expect(String(input)).toBe(`${baseUrl}playlists/playlist%2F1`);
+			expect(init).toMatchObject({
+				method: 'PUT',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ track_id: 'track-1' })
+			});
+			return jsonResponse({ id: 'playlist/1' });
+		});
+		const api = createApiWithBase(baseUrl, fetchMock as unknown as typeof fetch);
+
+		await expect(api.addTrackToPlaylist('playlist/1', 'track-1')).resolves.toBeUndefined();
+		expect(fetchMock).toHaveBeenCalledOnce();
+	});
+
 	it('throws ApiError for non-successful responses', async () => {
 		const api = createApiWithBase(
 			baseUrl,

@@ -1,0 +1,88 @@
+<script lang="ts">
+	import Icon from '@iconify/svelte';
+	import type { TrackRes } from '#lib';
+	import IconButton from './ui/IconButton.svelte';
+
+	interface Props {
+		track: TrackRes;
+		onaddtoplaylist: () => void;
+		onremovefromplaylist?: () => void;
+	}
+
+	let { track, onaddtoplaylist, onremovefromplaylist }: Props = $props();
+
+	let open = $state(false);
+	let root = $state<HTMLDivElement>();
+
+	function dismissMenu() {
+		function handlePointerDown(event: PointerEvent) {
+			if (root && !root.contains(event.target as Node)) {
+				open = false;
+			}
+		}
+
+		function handleKeydown(event: KeyboardEvent) {
+			if (event.key === 'Escape') {
+				open = false;
+			}
+		}
+
+		document.addEventListener('pointerdown', handlePointerDown);
+		document.addEventListener('keydown', handleKeydown);
+
+		return () => {
+			document.removeEventListener('pointerdown', handlePointerDown);
+			document.removeEventListener('keydown', handleKeydown);
+		};
+	}
+
+	function handleAddToPlaylist() {
+		open = false;
+		onaddtoplaylist();
+	}
+
+	function handleRemoveFromPlaylist() {
+		open = false;
+		onremovefromplaylist?.();
+	}
+</script>
+
+<div bind:this={root} class="relative">
+	<IconButton
+		onclick={() => (open = !open)}
+		aria-label={`More options for ${track.title}`}
+		aria-haspopup="menu"
+		aria-expanded={open}
+	>
+		<Icon icon="lucide:ellipsis" class="size-5" />
+	</IconButton>
+
+	{#if open}
+		<div
+			{@attach dismissMenu}
+			role="menu"
+			class="absolute right-0 top-full z-30 mt-1 w-max min-w-48 rounded-lg border border-gray-200 bg-white p-1 shadow-lg"
+		>
+			<button
+				type="button"
+				role="menuitem"
+				class="flex w-full items-center gap-2 whitespace-nowrap rounded-md px-3 py-2 text-left text-sm text-gray-700 transition-colors hover:bg-gray-100 hover:text-gray-900 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-gray-300"
+				onclick={handleAddToPlaylist}
+			>
+				<Icon icon="lucide:list-plus" class="size-4" />
+				<span>Add to playlist</span>
+			</button>
+			{#if onremovefromplaylist}
+				<button
+					type="button"
+					role="menuitem"
+					class="flex w-full items-center gap-2 whitespace-nowrap rounded-md px-3 py-2 text-left text-sm text-red-600 transition-colors hover:bg-red-50 hover:text-red-700 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-red-200"
+					onclick={handleRemoveFromPlaylist}
+				>
+					<Icon icon="lucide:list-minus" class="size-4" />
+					<span>Remove from playlist</span>
+				</button>
+			{/if}
+		</div>
+	{/if}
+</div>

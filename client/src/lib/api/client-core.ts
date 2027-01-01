@@ -1,4 +1,13 @@
-import type { Album, AlbumRes, Artist, ArtistRes, TrackRes } from './types.js';
+import type {
+	Album,
+	AlbumRes,
+	Artist,
+	ArtistRes,
+	CreatePlaylistRes,
+	PlaylistDetail,
+	PlaylistRes,
+	TrackRes
+} from './types.js';
 
 export class ApiError extends Error {
 	readonly status: number;
@@ -21,15 +30,24 @@ export interface Api {
 	/** Returns the data URL served by `/pictures/:id`. */
 	getPicture(pictureId: string): Promise<string>;
 	streamUrl(trackId: string): string;
+	getPlaylists(): Promise<PlaylistRes[]>;
+	getPlaylist(playlistId: string): Promise<PlaylistDetail | null>;
+	createPlaylist(title: string): Promise<CreatePlaylistRes>;
+	addTrackToPlaylist(playlistId: string, trackId: string): Promise<void>;
+	removeTrackFromPlaylist(playlistId: string, trackId: string, position: number): Promise<void>;
 }
 
 type FetchLike = typeof fetch;
 
-async function fetchResource(fetchFn: FetchLike, url: string): Promise<Response> {
+async function fetchResource(
+	fetchFn: FetchLike,
+	url: string,
+	init?: RequestInit
+): Promise<Response> {
 	let response: Response;
 
 	try {
-		response = await fetchFn(url);
+		response = init ? await fetchFn(url, init) : await fetchFn(url);
 	} catch {
 		throw new ApiError('Could not reach the server', 0, url);
 	}
@@ -45,15 +63,18 @@ export function createApiWithBase(baseUrl: string, fetchFn: FetchLike = fetch): 
 	const normalizedBaseUrl = baseUrl.replace(/\/+$/, '');
 	const urlFor = (path: string) => `${normalizedBaseUrl}${path}`;
 
-	async function getJson<T>(path: string): Promise<T> {
-		const url = urlFor(path);
-		const response = await fetchResource(fetchFn, url);
-
+	async function readJson<T>(response: Response, url: string): Promise<T> {
 		try {
 			return (await response.json()) as T;
 		} catch {
 			throw new ApiError('The server returned invalid JSON', response.status, url);
 		}
+	}
+
+	async function getJson<T>(path: string): Promise<T> {
+		const url = urlFor(path);
+		const response = await fetchResource(fetchFn, url);
+		return readJson<T>(response, url);
 	}
 
 	return {
@@ -67,6 +88,32 @@ export function createApiWithBase(baseUrl: string, fetchFn: FetchLike = fetch): 
 			const response = await fetchResource(fetchFn, url);
 			return response.text();
 		},
-		streamUrl: (trackId) => urlFor(`/stream/${encodeURIComponent(trackId)}`)
+		streamUrl: (trackId) => urlFor(`/stream/${encodeURIComponent(trackId)}`),
+		getPlaylists: () => getJson<PlaylistRes[]>('/playlists'),
+		getPlaylist: (playlistId) =>
+			getJson<PlaylistDetail | null>(`/playlists/${encodeURIComponent(playlistId)}`),
+		async createPlaylist(title) {
+			const url = urlFor('/playlists');
+			const response = await fetchResource(fetchFn, url, {
+				method: 'PUT',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ title })
+			});
+			return readJson<CreatePlaylistRes>(response, url);
+		},
+		async addTrackToPlaylist(playlistId, trackId) {
+			const url = urlFor(`/playlists/${encodeURIComponent(playlistId)}`);
+			await fetchResource(fetchFn, url, {
+				method: 'PUT',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ track_id: trackId })
+			});
+		},
+		async removeTrackFromPlaylist(playlistId, trackId, position) {
+			const url = urlFor(
+				`/playlists/${encodeURIComponent(playlistId)}/tracks/${encodeURIComponent(trackId)}?position=${encodeURIComponent(position)}`
+			);
+			await fetchResource(fetchFn, url, { method: 'DELETE' });
+		}
 	};
 }
