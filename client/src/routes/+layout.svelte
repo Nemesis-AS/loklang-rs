@@ -2,6 +2,7 @@
 	import '../app.css';
 
 	import LyricsPanel from '#lib/components/layout/LyricsPanel.svelte';
+	import UpNextPanel from '#lib/components/layout/UpNextPanel.svelte';
 	import Player from '#lib/components/layout/Player.svelte';
 	import Sidebar from '#lib/components/layout/Sidebar.svelte';
 	import TrackInfoPanel from '#lib/components/layout/TrackInfoPanel.svelte';
@@ -32,6 +33,7 @@
 		<main class="flex-1 overflow-y-auto p-6">{@render children()}</main>
 		<TrackInfoPanel />
 		<LyricsPanel />
+		<UpNextPanel />
 	</div>
 	<Player />
 </div>

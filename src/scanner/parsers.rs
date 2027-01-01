@@ -139,7 +139,7 @@ pub fn parse_mp3(filepath: &Path) -> Option<AudioMetadata> {
                 //     _ => (), // println!("Unknown frame: {}", frame.id_str()),
                 // }
 
-                // @todo()! Missing Genre, Duration;
+                // @todo()! Missing Genre;
                 match frame.id_str() {
                     "TIT1" | "TIT2" => meta.title = decode_text_frame(frame),
                     "TPE1" => meta.artists = vec![decode_text_frame(frame)],
@@ -181,13 +181,9 @@ pub fn parse_mp3(filepath: &Path) -> Option<AudioMetadata> {
             }
         }
 
-        // let mut file_buf: Vec<u8> = Vec::new();
-        // content
-        //     .read_to_end(&mut file_buf)
-        //     .expect("[error] failed to read file");
+        let properties = file.properties();
+        meta.duration = properties.duration().as_secs();
 
-        // let mut hasher = md5::Md5::new();
-        // hasher.update(file_buf);
         content
             .seek(std::io::SeekFrom::Start(0))
             .expect("[error] Failed to seek to file beginning");

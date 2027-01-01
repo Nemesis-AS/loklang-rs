@@ -12,11 +12,11 @@
 	const currentTrack = $derived(playerState.currentTrack);
 
 	function hidePanel() {
-		layoutState.trackInfoPanel = false;
+		layoutState.activePanel = null;
 	}
 </script>
 
-{#if layoutState.trackInfoPanel}
+{#if layoutState.activePanel === 'trackInfo'}
 	<div class="relative w-80 bg-gray-100 p-4">
 		<div class="flex justify-end px-2 py-2">
 			<IconButton onclick={hidePanel}>

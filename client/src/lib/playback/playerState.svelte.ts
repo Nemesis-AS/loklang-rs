@@ -1,147 +1,190 @@
 import { PUBLIC_DEV_BASE_URL } from '$app/env/public';
-
 import type { TrackRes } from '#lib/api/types.js';
+import {
+	advance,
+	contextIndex,
+	currentTrack,
+	enqueue,
+	initialPlayback,
+	moveItem,
+	previous,
+	removeItem,
+	selectContext,
+	toggleOrder,
+	type Playback,
+	type PlayMode
+} from './playback.js';
 
-export type PlayMode = 'repeat-off';
+export type { PlayMode, QueueItem } from './playback.js';
 
-export interface PlayerState {
-	volume: number;
-	muted: boolean;
-	paused: boolean;
-	currTime: number;
-	currentTrack: TrackRes | null;
-	tracks: TrackRes[];
-	queue: TrackRes[];
-	history: TrackRes[];
-	playMode: PlayMode;
+let playback = $state.raw<Playback>(initialPlayback);
+let volume = $state(100);
+let muted = $state(false);
+let paused = $state(true);
+let currTime = $state(0);
+
+export const playerState = {
+	get tracks() {
+		return playback.tracks;
+	},
+	get queue() {
+		return playback.queue;
+	},
+	get currentTrack() {
+		return currentTrack(playback);
+	},
+	get currentTrackIdx() {
+		return contextIndex(playback);
+	},
+	get source() {
+		return playback.queuedTrack ? 'queue' : playback.position >= 0 ? 'context' : null;
+	},
+	get shuffleOrder() {
+		return playback.shuffleOrder;
+	},
+	get shufflePosition() {
+		return playback.shuffleOrder ? playback.position : -1;
+	},
+	get playMode() {
+		return playback.playMode;
+	},
+	get volume() {
+		return volume;
+	},
+	get muted() {
+		return muted;
+	},
+	get paused() {
+		return paused;
+	},
+	get currTime() {
+		return currTime;
+	}
+};
+
+export type PlayerState = typeof playerState;
+
+let audio: HTMLAudioElement | null = null;
+let request = 0;
+let entryId = 0;
+
+export function initializeAudioPlayer() {
+	if (audio) return;
+	const player = new Audio();
+	audio = player;
+	player.volume = volume / 100;
+	player.muted = muted;
+	player.addEventListener('timeupdate', () => {
+		if (playerState.currentTrack) currTime = player.currentTime;
+	});
+	player.addEventListener('ended', () => {
+		if (player.ended) start(advance(playback, 'ended'));
+	});
+	player.addEventListener('error', () => {
+		if (player.error) paused = true;
+	});
 }
 
-export const playerState = $state<PlayerState>({
-	volume: 50,
-	muted: false,
-	paused: false,
-	currTime: 0,
-	currentTrack: null,
-	tracks: [],
-	queue: [],
-	history: [],
-	playMode: 'repeat-off'
-});
-
-// The audio element is an imperative browser resource, so it deliberately lives
-// outside the reactive state. Components interact with it through these functions.
-let audioPlayer: HTMLAudioElement | null = null;
-
-export function applyVolume(volume = playerState.volume, muted = playerState.muted): void {
-	if (!audioPlayer) return;
-
-	audioPlayer.volume = muted ? 0 : volume / 100;
-}
-
-export function setVolume(value: number): void {
-	const volume = Math.min(100, Math.max(0, value));
-	playerState.volume = volume;
-	applyVolume(volume, playerState.muted);
-}
-
-export function setPaused(value: boolean): void {
-	playerState.paused = value;
-}
-
-export async function playTrack(track: TrackRes): Promise<void> {
-	if (!audioPlayer) return;
-
-	playerState.currentTrack = track;
-	playerState.paused = false;
-	audioPlayer.src = `${PUBLIC_DEV_BASE_URL}/stream/${encodeURIComponent(track.id)}`;
-	audioPlayer.load();
-
-	try {
-		await audioPlayer.play();
-	} catch (error) {
+function resume(player: HTMLAudioElement) {
+	const token = ++request;
+	paused = false;
+	void player.play().catch((error) => {
+		if (token !== request) return;
+		paused = true;
 		console.error('Unable to start playback', error);
-	}
-}
-
-export function setCurrTime(value: number): void {
-	if (!playerState.currentTrack || !audioPlayer) return;
-
-	const duration = Math.max(0, playerState.currentTrack.duration);
-	const time = Math.min(Math.max(0, value), duration);
-
-	audioPlayer.currentTime = time;
-	playerState.currTime = time;
-}
-
-export function togglePause(): void {
-	if (!audioPlayer) return;
-
-	playerState.paused = !playerState.paused;
-
-	if (playerState.paused) {
-		audioPlayer.pause();
-	} else {
-		void audioPlayer.play().catch((error) => {
-			console.error('Unable to resume playback', error);
-		});
-	}
-}
-
-export function toggleMute(): void {
-	playerState.muted = !playerState.muted;
-	applyVolume();
-}
-
-export function playTracksWithContext(_context: unknown, track: TrackRes): void {
-	void playTrack(track);
-}
-
-export function handlePrevious(): void {
-	if (!audioPlayer) return;
-
-	if (audioPlayer.currentTime > 5) {
-		audioPlayer.currentTime = 0;
-	} else {
-		if (playerState.history.length === 0 && playerState.currentTrack) {
-			void playTrack(playerState.currentTrack);
-		}
-
-		const prevTrack = playerState.history.shift();
-		const currTrack = playerState.currentTrack;
-		if (currTrack) playerState.tracks.unshift(currTrack);
-		if (prevTrack) void playTrack(prevTrack);
-	}
-}
-
-export function handleNext(): void {
-	if (!audioPlayer) return;
-
-	if (playerState.queue.length > 0) {
-		const currTrack = playerState.currentTrack;
-		if (currTrack) playerState.history.unshift(currTrack);
-
-		const nextTrack = playerState.queue.shift();
-		if (nextTrack) void playTrack(nextTrack);
-	} else if (playerState.tracks.length > 0) {
-		const currTrack = playerState.currentTrack;
-		if (currTrack) playerState.history.unshift(currTrack);
-
-		const nextTrack = playerState.tracks.shift();
-		if (nextTrack) void playTrack(nextTrack);
-	}
-}
-
-export function initializeAudioPlayer(): void {
-	if (audioPlayer) return;
-
-	const audio = new Audio();
-	audioPlayer = audio;
-	applyVolume();
-
-	audio.addEventListener('timeupdate', () => {
-		playerState.currTime = audioPlayer ? audioPlayer.currentTime : 0;
 	});
-	audio.addEventListener('ended', () => {
-		playerState.currTime = 0;
-	});
+}
+
+function start(next: Playback | null) {
+	if (!audio) return;
+	currTime = 0;
+	if (!next) {
+		request++;
+		audio.pause();
+		playback = { ...playback, queuedTrack: null, position: -1 };
+		paused = true;
+		return;
+	}
+	const track = currentTrack(next);
+	if (!track) return;
+	playback = next;
+	audio.src = PUBLIC_DEV_BASE_URL.replace(/\/$/, '') + '/stream/' + encodeURIComponent(track.id);
+	resume(audio);
+}
+
+export function playTracksWithContext(
+	tracks: readonly TrackRes[],
+	index: number,
+	options?: { shufflePlay: boolean }
+) {
+	const next = selectContext(playback, tracks, index, options?.shufflePlay);
+	if (next !== playback) start(next);
+}
+
+function queueItems(tracks: readonly TrackRes[]) {
+	return tracks.map((track) => ({ id: String(++entryId), track }));
+}
+
+export function addToUpNext(tracks: readonly TrackRes[]) {
+	playback = enqueue(playback, queueItems(tracks), 'front');
+}
+
+export function addToEndOfUpNext(tracks: readonly TrackRes[]) {
+	playback = enqueue(playback, queueItems(tracks), 'end');
+}
+
+export function removeFromQueue(id: string) {
+	playback = removeItem(playback, id);
+}
+
+export function moveQueueItem(id: string, targetIndex: number) {
+	playback = moveItem(playback, id, targetIndex);
+}
+
+export function toggleShuffle() {
+	playback = toggleOrder(playback);
+}
+
+const nextMode: Record<PlayMode, PlayMode> = {
+	'repeat-off': 'repeat-all',
+	'repeat-all': 'repeat-one',
+	'repeat-one': 'repeat-off'
+};
+
+export function cyclePlayMode() {
+	playback = { ...playback, playMode: nextMode[playback.playMode] };
+}
+
+export function handlePrevious() {
+	const next = previous(playback, audio?.currentTime ?? 0);
+	if (next) start(next);
+}
+
+export function handleNext() {
+	start(advance(playback, 'next'));
+}
+
+export function setVolume(value: number) {
+	volume = Math.min(100, Math.max(0, value));
+	if (audio) audio.volume = volume / 100;
+}
+
+export function toggleMute() {
+	muted = !muted;
+	if (audio) audio.muted = muted;
+}
+
+export function setCurrTime(value: number) {
+	if (!playerState.currentTrack || !audio) return;
+	currTime = Math.max(0, Math.min(value, playerState.currentTrack.duration));
+	audio.currentTime = currTime;
+}
+
+export function togglePause() {
+	if (!audio) return;
+	if (!playerState.currentTrack) return handleNext();
+	if (paused) return resume(audio);
+	request++;
+	audio.pause();
+	paused = true;
 }

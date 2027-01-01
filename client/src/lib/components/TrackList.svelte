@@ -6,7 +6,7 @@
 	import IconButton from './ui/IconButton.svelte';
 	import TrackContextMenu from './TrackContextMenu.svelte';
 	import AddToPlaylistModal from './AddToPlaylistModal.svelte';
-	import { playTrack } from '#lib/playback/playerState.svelte.js';
+	import { playTracksWithContext } from '#lib/playback/playerState.svelte.js';
 	import { formatArtists, formatDuration } from '#lib/utils/format.js';
 
 	type TrackListItem = TrackRes & { position?: number };
@@ -57,7 +57,10 @@
 	{#each tracks as track, index (`${track.id}-${index}`)}
 		<div class="flex items-center justify-between gap-4 rounded p-2">
 			<div class="flex min-w-0 items-center gap-4">
-				<IconButton onclick={() => playTrack(track)} aria-label={`Play ${track.title}`}>
+				<IconButton
+					onclick={() => playTracksWithContext(tracks, index)}
+					aria-label={`Play ${track.title}`}
+				>
 					<Icon icon="lucide:play" class="size-5" />
 				</IconButton>
 

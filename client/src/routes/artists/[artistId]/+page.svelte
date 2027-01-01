@@ -1,4 +1,5 @@
 <script lang="ts">
+	import CollectionActions from '#lib/components/CollectionActions.svelte';
 	import Icon from '@iconify/svelte';
 
 	import TrackList from '#lib/components/TrackList.svelte';
@@ -41,26 +42,8 @@
 					<span>{formatDuration(aggregateLength)}</span>
 				</div>
 
-				<div class="flex items-center gap-4">
-					<button
-						type="button"
-						class="aspect-square rounded-full px-4 py-2 text-2xl text-gray-800 transition-colors duration-300 hover:bg-gray-200 hover:text-gray-900"
-					>
-						<Icon icon="lucide:play" />
-					</button>
-					<button
-						type="button"
-						class="flex items-center gap-2 rounded-md px-4 py-2 text-base text-gray-800 transition-colors duration-300 hover:bg-gray-200 hover:text-gray-900"
-					>
-						<Icon icon="lucide:shuffle" class="text-lg" /> Shuffle Play
-					</button>
-
-					<button
-						type="button"
-						class="flex items-center gap-2 rounded-md px-4 py-2 text-base text-gray-800 transition-colors duration-300 hover:bg-gray-200 hover:text-gray-900"
-					>
-						<Icon icon="lucide:list-plus" class="text-lg" /> Add to (Queue)
-					</button>
+				<div class="flex flex-wrap items-center gap-2">
+					<CollectionActions {tracks} />
 
 					<button
 						type="button"

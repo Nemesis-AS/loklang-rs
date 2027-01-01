@@ -1,9 +1,9 @@
 export const ssr = false;
 
 import { createApi } from '#lib';
-import type { PageLoad } from './$types';
+import type { LayoutLoad } from './$types';
 
-export const load: PageLoad = async ({ fetch }) => {
+export const load: LayoutLoad = async ({ fetch }) => {
 	try {
 		const playlists = await createApi(fetch).getPlaylists();
 

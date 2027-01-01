@@ -2,6 +2,7 @@
 	import Icon from '@iconify/svelte';
 	import type { TrackRes } from '#lib';
 	import IconButton from './ui/IconButton.svelte';
+	import { addToUpNext, addToEndOfUpNext } from '#lib/playback/playerState.svelte.js';
 
 	interface Props {
 		track: TrackRes;
@@ -63,6 +64,28 @@
 			role="menu"
 			class="absolute right-0 top-full z-30 mt-1 w-max min-w-48 rounded-lg border border-gray-200 bg-white p-1 shadow-lg"
 		>
+			<button
+				type="button"
+				role="menuitem"
+				class="flex w-full items-center gap-2 rounded-md px-3 py-2 text-sm hover:bg-gray-100"
+				onclick={() => {
+					addToUpNext([track]);
+					open = false;
+				}}
+			>
+				<Icon icon="lucide:list-start" class="size-4" /> Add to Up Next
+			</button>
+			<button
+				type="button"
+				role="menuitem"
+				class="flex w-full items-center gap-2 rounded-md px-3 py-2 text-sm hover:bg-gray-100"
+				onclick={() => {
+					addToEndOfUpNext([track]);
+					open = false;
+				}}
+			>
+				<Icon icon="lucide:list-end" class="size-4" /> Add to End of Up Next
+			</button>
 			<button
 				type="button"
 				role="menuitem"

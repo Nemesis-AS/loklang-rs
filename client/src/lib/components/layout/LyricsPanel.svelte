@@ -52,7 +52,7 @@
 	let lineRefs = $state<(HTMLButtonElement | null)[]>([]);
 
 	function closeLyricsPanel() {
-		layoutState.lyricsPanel = false;
+		layoutState.activePanel = null;
 	}
 
 	function handleLineClick(time: number) {
@@ -68,7 +68,7 @@
 	});
 </script>
 
-{#if layoutState.lyricsPanel}
+{#if layoutState.activePanel === 'lyrics'}
 	<div class="relative flex h-full w-80 flex-col border-l border-gray-200 bg-gray-100/95 shadow-lg">
 		<div class="flex items-center justify-between border-b border-gray-200 px-4 py-3">
 			<div>

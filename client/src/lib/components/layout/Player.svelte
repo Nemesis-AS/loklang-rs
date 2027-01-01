@@ -9,7 +9,11 @@
 
 	import { layoutState } from '#lib/playback/layoutState.svelte.js';
 	import {
-		applyVolume,
+		handlePrevious,
+		handleNext,
+		toggleShuffle,
+		cyclePlayMode,
+		setVolume,
 		initializeAudioPlayer,
 		playerState,
 		setCurrTime,
@@ -25,21 +29,9 @@
 		initializeAudioPlayer();
 	});
 
-	$effect(() => {
-		applyVolume(playerState.volume, playerState.muted);
-	});
-
-	function openTrackInfoPanel() {
-		if (layoutState.lyricsPanel) layoutState.lyricsPanel = false;
-
-		layoutState.trackInfoPanel = true;
-	}
-
-	function openLyricsPanel() {
-		if (layoutState.trackInfoPanel) layoutState.trackInfoPanel = false;
-
-		layoutState.lyricsPanel = true;
-	}
+	const canPlay = $derived(
+		!!currentTrack || playerState.queue.length > 0 || playerState.tracks.length > 0
+	);
 </script>
 
 <div class="flex h-20 items-center border-t bg-gray-100 px-4">
@@ -47,7 +39,7 @@
 		<button
 			type="button"
 			class="flex cursor-pointer items-center rounded p-2 hover:bg-gray-200"
-			onclick={openTrackInfoPanel}
+			onclick={() => (layoutState.activePanel = 'trackInfo')}
 		>
 			<CoverArt
 				pictureId={currentTrack?.picture_id}
@@ -67,12 +59,28 @@
 		</button>
 	</div>
 	<div class="flex flex-1 flex-col items-center">
-		<div class="flex items-center space-x-4">
-			<IconButton>
+		<div class="flex items-center gap-2">
+			<IconButton
+				aria-label="Shuffle"
+				aria-pressed={!!playerState.shuffleOrder}
+				class="aria-pressed:bg-gray-300"
+				onclick={toggleShuffle}
+			>
+				<Icon icon="lucide:shuffle" class="size-5" />
+			</IconButton>
+			<IconButton
+				aria-label="Previous"
+				disabled={playerState.currentTrackIdx < 0}
+				onclick={handlePrevious}
+			>
 				<Icon icon="lucide:skip-back" class="size-5" />
 			</IconButton>
 
-			<IconButton onclick={togglePause}>
+			<IconButton
+				aria-label={playerState.paused ? 'Play' : 'Pause'}
+				disabled={!canPlay}
+				onclick={togglePause}
+			>
 				{#if playerState.paused || isTrackEmpty}
 					<Icon icon="lucide:play" class="size-5" />
 				{:else}
@@ -80,8 +88,20 @@
 				{/if}
 			</IconButton>
 
-			<IconButton>
+			<IconButton aria-label="Next" disabled={!canPlay} onclick={handleNext}>
 				<Icon icon="lucide:skip-forward" class="size-5" />
+			</IconButton>
+			<IconButton
+				aria-label={playerState.playMode.replace('-', ' ')}
+				title={playerState.playMode.replace('-', ' ')}
+				aria-pressed={playerState.playMode !== 'repeat-off'}
+				class="aria-pressed:bg-gray-300"
+				onclick={cyclePlayMode}
+			>
+				<Icon
+					icon={playerState.playMode === 'repeat-one' ? 'lucide:repeat-1' : 'lucide:repeat'}
+					class="size-5"
+				/>
 			</IconButton>
 		</div>
 
@@ -99,14 +119,13 @@
 					},
 					(value) => {
 						if (currentDuration > 0) {
-							playerState.currTime = (value / 100) * currentDuration;
+							setCurrTime((value / 100) * currentDuration);
 						}
 					}
 				}
 				class="w-full max-w-screen-sm"
 				max={100}
 				step={1}
-				oninput={() => setCurrTime(playerState.currTime)}
 			/>
 			<span>
 				{isTrackEmpty ? '0:00' : formatDuration(currentDuration)}
@@ -126,9 +145,18 @@
 					<Icon icon="lucide:volume-2" class="size-5" />
 				{/if}
 			</IconButton>
-			<Slider bind:value={playerState.volume} class="w-24" />
+			<Slider bind:value={() => playerState.volume, setVolume} class="w-24" />
 		</div>
-		<IconButton onclick={openLyricsPanel}>
+		<IconButton
+			aria-label="Up Next"
+			aria-expanded={layoutState.activePanel === 'queue'}
+			class="aria-expanded:bg-gray-300"
+			onclick={() =>
+				(layoutState.activePanel = layoutState.activePanel === 'queue' ? null : 'queue')}
+		>
+			<Icon icon="lucide:list-music" class="size-5" />
+		</IconButton>
+		<IconButton aria-label="Lyrics" onclick={() => (layoutState.activePanel = 'lyrics')}>
 			<Icon icon="lucide:mic-vocal" class="size-5" />
 		</IconButton>
 		<IconButton>

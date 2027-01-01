@@ -1,9 +1,3 @@
-export interface LayoutState {
-	lyricsPanel: boolean;
-	trackInfoPanel: boolean;
-}
-
-export const layoutState = $state<LayoutState>({
-	lyricsPanel: false,
-	trackInfoPanel: true
+export const layoutState = $state<{ activePanel: 'lyrics' | 'trackInfo' | 'queue' | null }>({
+	activePanel: 'trackInfo'
 });
