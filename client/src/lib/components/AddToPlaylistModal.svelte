@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tick } from 'svelte';
 	import { invalidateAll } from '$app/navigation';
 
 	import Icon from '@iconify/svelte';
@@ -15,54 +16,81 @@
 
 	let playlists = $state<PlaylistRes[]>([]);
 	let loading = $state(false);
+	let loadError = $state('');
 	let errorMessage = $state('');
-	let addingPlaylistId = $state<string | null>(null);
+	let saving = $state<string | null>(null);
+	let title = $state<string | null>(null);
+	let titleInput = $state<HTMLInputElement>();
+	let session = 0;
 
-	async function loadPlaylists() {
+	async function loadPlaylists(request: number) {
 		loading = true;
-		errorMessage = '';
+		loadError = '';
 		playlists = [];
 
 		try {
-			playlists = await createApi().getPlaylists();
+			const result = await createApi().getPlaylists();
+			if (request === session) playlists = result;
 		} catch (error) {
-			errorMessage =
+			if (request !== session) return;
+			loadError =
 				error instanceof ApiError
 					? `Could not load playlists: ${error.message}`
 					: 'Could not load playlists. Please try again.';
 		} finally {
-			loading = false;
+			if (request === session) loading = false;
 		}
 	}
 
-	async function addTrackToPlaylist(playlist: PlaylistRes) {
-		if (!track || addingPlaylistId) return;
+	async function newPlaylist() {
+		title = '';
+		errorMessage = '';
+		await tick();
+		titleInput?.focus();
+	}
 
-		addingPlaylistId = playlist.id;
+	async function addTrack(playlistId?: string) {
+		const name = title?.trim() ?? '';
+		if (!track || saving || (!playlistId && !name)) return;
+
+		const request = session;
+		const trackId = track.id;
+		const api = createApi();
+		saving = playlistId ?? 'new';
 		errorMessage = '';
 
+		let id = playlistId;
+		let added = false;
 		try {
-			await createApi().addTrackToPlaylist(playlist.id, track.id);
-			await invalidateAll();
-			open = false;
+			id ??= (await api.createPlaylist(name)).id;
+			await api.addTrackToPlaylist(id, trackId);
+			added = true;
+			if (request === session) open = false;
 		} catch (error) {
-			errorMessage =
-				error instanceof ApiError
-					? `Could not add track: ${error.message}`
-					: 'Could not add track. Please try again.';
+			if (request !== session) return;
+			if (!playlistId && id) {
+				title = null;
+				loadError = '';
+				playlists = [{ id, title: name, track_count: 0 }, ...playlists];
+				errorMessage = `Created “${name}”, but could not add the track. Select it to try again.`;
+			} else {
+				const action = id ? 'add track' : 'create playlist';
+				errorMessage =
+					error instanceof ApiError
+						? `Could not ${action}: ${error.message}`
+						: `Could not ${action}. Please try again.`;
+			}
 		} finally {
-			addingPlaylistId = null;
+			if (request === session) saving = null;
+			if (added || (!playlistId && id)) await invalidateAll();
 		}
 	}
-
 	$effect(() => {
-		if (!open) {
-			errorMessage = '';
-			addingPlaylistId = null;
-			return;
-		}
-
-		void loadPlaylists();
+		session++;
+		title = null;
+		errorMessage = '';
+		saving = null;
+		if (open) void loadPlaylists(session);
 	});
 </script>
 
@@ -73,53 +101,93 @@
 
 	<div class="flex flex-col gap-4">
 		{#if track}
-			<p class="text-sm text-gray-600">
-				Choose a playlist for
-				<span class="font-medium text-gray-900">{track.title}</span>.
-			</p>
+			<p class="truncate text-sm font-medium text-gray-900" title={track.title}>{track.title}</p>
 		{/if}
 
-		{#if loading}
-			<p class="py-4 text-center text-sm text-gray-500">Loading playlists...</p>
-		{:else if errorMessage && playlists.length === 0}
-			<p role="alert" class="text-sm text-red-600">{errorMessage}</p>
-		{:else if playlists.length === 0}
-			<p class="py-4 text-center text-sm text-gray-500">
-				No playlists yet. Create one from the sidebar first.
-			</p>
-		{:else}
-			<div class="flex max-h-72 flex-col gap-1 overflow-y-auto">
-				{#each playlists as playlist (playlist.id)}
-					<button
-						type="button"
-						class="flex w-full items-center gap-3 rounded-md px-3 py-2 text-left transition-colors hover:bg-gray-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-gray-300 disabled:pointer-events-none disabled:opacity-50"
-						disabled={addingPlaylistId !== null}
-						onclick={() => addTrackToPlaylist(playlist)}
+		{#if title !== null}
+			<form
+				class="flex flex-col gap-4"
+				onsubmit={(event) => {
+					event.preventDefault();
+					void addTrack();
+				}}
+			>
+				<div class="flex flex-col gap-2">
+					<label for="new-playlist-title" class="text-sm font-medium text-gray-700">
+						Playlist title
+					</label>
+					<input
+						bind:this={titleInput}
+						bind:value={title}
+						id="new-playlist-title"
+						name="title"
+						required
+						maxlength="100"
+						autocomplete="off"
+						placeholder="My playlist"
+						disabled={!!saving}
+						oninput={() => (errorMessage = '')}
+						class="w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 placeholder:text-gray-400 focus:border-gray-400 focus:outline-none focus:ring-2 focus:ring-gray-200"
+					/>
+				</div>
+				<div class="flex justify-end gap-2">
+					<Button
+						onclick={() => {
+							title = null;
+							errorMessage = '';
+						}}
+						disabled={!!saving}
 					>
-						<Icon icon="lucide:list-music" class="size-5 shrink-0 text-gray-600" />
-						<span class="min-w-0 flex-1">
-							<span class="block truncate text-sm font-medium text-gray-900">
-								{playlist.title}
+						Back
+					</Button>
+					<Button type="submit" variant="primary" disabled={!title.trim() || !!saving || !track}>
+						{saving ? 'Creating...' : 'Create and add'}
+					</Button>
+				</div>
+			</form>
+		{:else}
+			<Button variant="secondary" onclick={newPlaylist} disabled={!!saving || loading}>
+				<Icon icon="lucide:plus" class="size-5" />
+				New playlist
+			</Button>
+			{#if loading}
+				<p class="py-4 text-center text-sm text-gray-500">Loading playlists...</p>
+			{:else if loadError}
+				<p role="alert" class="text-sm text-red-600">{loadError}</p>
+			{:else if playlists.length === 0}
+				<p class="py-4 text-center text-sm text-gray-500">No playlists yet.</p>
+			{:else}
+				<div class="flex max-h-72 flex-col gap-1 overflow-y-auto">
+					{#each playlists as playlist (playlist.id)}
+						<button
+							type="button"
+							class="flex w-full items-center gap-3 rounded-md px-3 py-2 text-left transition-colors hover:bg-gray-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-gray-300 disabled:pointer-events-none disabled:opacity-50"
+							disabled={!!saving}
+							onclick={() => addTrack(playlist.id)}
+						>
+							<Icon icon="lucide:list-music" class="size-5 shrink-0 text-gray-600" />
+							<span class="min-w-0 flex-1">
+								<span class="block truncate text-sm font-medium text-gray-900">
+									{playlist.title}
+								</span>
+								<span class="block text-xs text-gray-500">
+									{playlist.track_count}
+									{playlist.track_count === 1 ? 'track' : 'tracks'}
+								</span>
 							</span>
-							<span class="block text-xs text-gray-500">
-								{playlist.track_count}
-								{playlist.track_count === 1 ? 'track' : 'tracks'}
-							</span>
-						</span>
-						{#if addingPlaylistId === playlist.id}
-							<Icon icon="lucide:loader-circle" class="size-4 animate-spin text-gray-500" />
-						{/if}
-					</button>
-				{/each}
+							{#if saving === playlist.id}
+								<Icon icon="lucide:loader-circle" class="size-4 animate-spin text-gray-500" />
+							{/if}
+						</button>
+					{/each}
+				</div>
+			{/if}
+			<div class="flex justify-end">
+				<Button onclick={() => (open = false)} disabled={!!saving}>Cancel</Button>
 			</div>
 		{/if}
-
-		{#if errorMessage && playlists.length > 0}
+		{#if errorMessage}
 			<p role="alert" class="text-sm text-red-600">{errorMessage}</p>
 		{/if}
-
-		<div class="flex justify-end">
-			<Button onclick={() => (open = false)} disabled={addingPlaylistId !== null}>Cancel</Button>
-		</div>
 	</div>
 </Modal>

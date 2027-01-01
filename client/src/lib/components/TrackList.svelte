@@ -19,6 +19,7 @@
 
 	let { tracks, showAlbum = true, playlistId }: Props = $props();
 
+	let openMenuKey = $state<string | null>(null);
 	let addToPlaylistOpen = $state(false);
 	let selectedTrack = $state<TrackRes | null>(null);
 	let removingPosition = $state<number | null>(null);
@@ -53,9 +54,17 @@
 	<p role="alert" class="mb-2 text-sm text-red-600">{errorMessage}</p>
 {/if}
 
-<div class="space-y-2 divide-y divide-gray-200">
+<div role="list" class="space-y-2 divide-y divide-gray-200">
 	{#each tracks as track, index (`${track.id}-${index}`)}
-		<div class="flex items-center justify-between gap-4 rounded p-2">
+		{const rowKey = $derived(`${track.id}-${index}`)}
+		<div
+			role="listitem"
+			class="flex items-center justify-between gap-4 rounded p-2"
+			oncontextmenu={(event) => {
+				event.preventDefault();
+				openMenuKey = rowKey;
+			}}
+		>
 			<div class="flex min-w-0 items-center gap-4">
 				<IconButton
 					onclick={() => playTracksWithContext(tracks, index)}
@@ -76,6 +85,7 @@
 				<p class="text-sm text-gray-500">{formatDuration(track.duration)}</p>
 				<TrackContextMenu
 					{track}
+					bind:open={() => openMenuKey === rowKey, (open) => (openMenuKey = open ? rowKey : null)}
 					onaddtoplaylist={() => openAddToPlaylist(track)}
 					onremovefromplaylist={playlistId && track.position !== undefined
 						? () => removeFromPlaylist(track)

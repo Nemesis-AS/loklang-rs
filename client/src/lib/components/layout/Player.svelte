@@ -106,7 +106,7 @@
 		</div>
 
 		<div class="flex w-full items-center gap-2">
-			<span>
+			<span class="tabular-nums">
 				{isTrackEmpty ? '0:00' : formatDuration(playerState.currTime)}
 			</span>
 			<Slider
@@ -127,7 +127,7 @@
 				max={100}
 				step={1}
 			/>
-			<span>
+			<span class="tabular-nums">
 				{isTrackEmpty ? '0:00' : formatDuration(currentDuration)}
 			</span>
 		</div>

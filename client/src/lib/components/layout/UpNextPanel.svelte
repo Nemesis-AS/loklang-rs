@@ -8,6 +8,7 @@
 	const tabs = ['Up Next', 'Playlist'] as const;
 	let activeTab = $state<(typeof tabs)[number]>('Up Next');
 	const tracks = $derived(playerState.tracks);
+	const order = $derived(playerState.shuffleOrder ?? tracks.map((_, i) => i));
 	const currentTrack = $derived(playerState.currentTrack);
 	const queue = $derived(playerState.queue);
 	let draggedId = $state<string | null>(null);
@@ -167,12 +168,13 @@
 					{tracks.length === 1 ? 'track' : 'tracks'}
 				</h3>
 				<ol class="px-2 pb-4">
-					{#each tracks as track, index (index)}
+					{#each order as index, position (index)}
+						{const track = $derived(tracks[index])}
 						<li
 							class="flex items-center gap-3 rounded-md px-2 py-2 aria-[current=true]:bg-gray-200"
 							aria-current={playerState.currentTrackIdx === index ? 'true' : undefined}
 						>
-							<span class="text-sm tabular-nums text-gray-600">{index + 1}</span>
+							<span class="text-sm tabular-nums text-gray-600">{position + 1}</span>
 							<div class="min-w-0 flex-1">
 								<p class="truncate font-medium" title={track.title}>{track.title}</p>
 								<p class="truncate text-sm text-gray-600">{formatArtists(track.artists)}</p>
