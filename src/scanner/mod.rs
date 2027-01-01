@@ -4,7 +4,11 @@ mod utils;
 pub mod watcher;
 
 use serde::{Deserialize, Serialize};
-use std::path::PathBuf;
+use std::{
+    collections::HashSet,
+    io,
+    path::{Path, PathBuf},
+};
 use walkdir::WalkDir;
 
 use crate::{
@@ -47,96 +51,90 @@ pub struct MetaPicture {
     pub data: Vec<u8>,
 }
 
-pub async fn scan_dir(root_dir: &str, pool: &DbPool) {
-    for fileres in WalkDir::new(root_dir).into_iter() {
-        let file = fileres.unwrap();
+pub type ScanError = Box<dyn std::error::Error + Send + Sync>;
 
-        if file.file_type().is_dir() {
-            continue;
+async fn inventory(root: &str) -> Result<HashSet<PathBuf>, ScanError> {
+    let root = PathBuf::from(root);
+    tokio::task::spawn_blocking(move || {
+        ensure_root(&root)?;
+        let mut files = HashSet::new();
+        for entry in WalkDir::new(root) {
+            let entry = entry?;
+            if entry.file_type().is_file() {
+                files.insert(entry.into_path());
+            }
         }
-
-        // let mime = mime_guess::from_path(file.path()).first_or_octet_stream();
-
-        // if mime.type_() != "audio" {
-        //     continue;
-        // }
-
-        // if let Some(data) = match mime.subtype().as_str() {
-        //     "flac" => parse_flac(file.path()),
-        //     "mpeg" => parse_mp3(file.path()),
-        //     _ => None,
-        // } {
-        //     let res = insert_track_from_metadata(&pool, data).await;
-
-        //     if let Err(err) = res {
-        //         println!(
-        //             "[error] Failed to insert track: {:#?}\n{}\n",
-        //             file.path(),
-        //             err
-        //         );
-        //     } else {
-        //         println!("[info] Inserted track: {:#?}", file.file_name());
-        //     }
-        // };
-
-        scan_file(&file.path().to_string_lossy(), pool).await;
-
-        // println!("File: {:?}", file.path());
-    }
+        Ok(files)
+    })
+    .await?
 }
 
-pub async fn scan_file(file_path: &str, pool: &DbPool) {
-    // Cases: Could be a new file, or an altered file. Handle metadata change correctly
-    let path = PathBuf::from(file_path);
-
-    let mime = mime_guess::from_path(&path).first_or_octet_stream();
-
-    if mime.type_() != "audio" {
-        return;
+pub async fn reconcile(root: &str, pool: &DbPool) -> Result<(usize, u64), ScanError> {
+    let files = inventory(root).await?;
+    let active: Vec<String> =
+        sqlx::query_scalar("SELECT filepath FROM tracks WHERE deleted_at IS NULL")
+            .fetch_all(pool)
+            .await?;
+    let mut missing = Vec::new();
+    for path in active {
+        let file = Path::new(&path);
+        if file.starts_with(root) && !files.contains(file) && !file.try_exists()? {
+            missing.push(path);
+        }
     }
 
-    if let Some(data) = match mime.subtype().as_str() {
-        "flac" => parse_flac(&path),
-        "mpeg" => parse_mp3(&path),
-        _ => None,
-    } {
-        let res = insert_track_from_metadata(&pool, data).await;
-
-        if let Err(err) = res {
-            println!("[error] Failed to insert track: {:#?}\n{}\n", path, err);
-        } else {
-            println!("[info] Inserted track: {:#?}", path.file_name().unwrap());
+    // Mark old paths first so checksum matching restores moved tracks with the same ID.
+    let mut tx = pool.begin().await?;
+    let mut removed = 0;
+    for path in missing {
+        if !Path::new(&path).try_exists()? {
+            removed += remove_by_filepath(&mut tx, &path).await?;
         }
+    }
+    ensure_root(root)?;
+    tx.commit().await?;
+
+    for path in &files {
+        scan_file(path, pool).await?;
+    }
+    ensure_root(root)?;
+    Ok((files.len(), removed))
+}
+
+fn ensure_root(root: impl AsRef<Path>) -> io::Result<()> {
+    if !root.as_ref().metadata()?.is_dir() {
+        return Err(io::Error::other("Library root is not a directory"));
+    }
+    Ok(())
+}
+
+pub async fn scan_dir(root: &str, pool: &DbPool) -> Result<(), ScanError> {
+    for path in inventory(root).await? {
+        scan_file(path, pool).await?;
+    }
+    Ok(())
+}
+
+pub async fn scan_file(path: impl AsRef<Path>, pool: &DbPool) -> Result<(), ScanError> {
+    let path = path.as_ref();
+    let mime = mime_guess::from_path(path).first_or_octet_stream();
+    let parse = match mime.essence_str() {
+        "audio/flac" => parse_flac,
+        "audio/mpeg" => parse_mp3,
+        _ => return Ok(()),
     };
+    let owned = path.to_owned();
+    match tokio::task::spawn_blocking(move || parse(&owned)).await?? {
+        Some(data) => {
+            insert_track_from_metadata(pool, data).await?;
+        }
+        None => eprintln!("[scanner] Skipping unreadable metadata: {}", path.display()),
+    }
+    Ok(())
 }
 
-pub async fn soft_delete_track(file_path: &str, pool: &DbPool) {
-    let mut conn = pool.acquire().await.unwrap();
-
-    let res = remove_by_filepath(&mut *conn, file_path).await.unwrap();
-    println!("Deleted track: {}", res);
+pub async fn soft_delete_track(path: &str, pool: &DbPool) -> Result<(), ScanError> {
+    let mut conn = pool.acquire().await?;
+    remove_by_filepath(&mut conn, path).await?;
+    Ok(())
 }
-
-// pub async fn watch_filesystem(root_dir: &str) {
-//     let path: PathBuf = PathBuf::from(root_dir);
-
-//     let (tx, rx) = mpsc::channel();
-
-//     let mut watcher = notify::recommended_watcher(move |event| {
-//         let _ = tx.send(event);
-//     })
-//     .unwrap();
-
-//     watcher.watch(&path, RecursiveMode::Recursive).unwrap();
-
-//     for event in rx {
-//         match event {
-//             Ok(event) => {
-//                 println!("Event Received: {:?}", event);
-//             }
-//             Err(err) => {
-//                 println!("Watcher Error: {}", err);
-//             }
-//         }
-//     }
-// }

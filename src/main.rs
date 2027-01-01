@@ -1,4 +1,5 @@
 mod db;
+mod maintenance;
 // mod metadata;
 mod routes;
 mod scanner;
@@ -17,8 +18,6 @@ use routes::register;
 
 // use std::path::PathBuf;
 use std::fs::create_dir_all;
-
-use scanner::scan_dir;
 
 use rust_embed::Embed;
 
@@ -84,10 +83,7 @@ async fn main() -> std::io::Result<()> {
         watcher.run().await;
     });
 
-    let scanner_pool = pool.clone();
-    tokio::spawn(async move {
-        scan_dir(base_path, &scanner_pool).await;
-    });
+    tokio::spawn(maintenance::run(base_path, pool.clone()));
 
     // let port: u16 = config
     //     .get("port")

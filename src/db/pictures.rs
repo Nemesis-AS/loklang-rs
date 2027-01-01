@@ -65,11 +65,10 @@ where
 {
     let mut conn = acquire.acquire().await?;
 
-    let picture: Option<Picture> =
-        sqlx::query_as("SELECT * FROM pictures WHERE id = ?")
-            .bind(picture_id)
-            .fetch_optional(&mut *conn)
-            .await?;
+    let picture: Option<Picture> = sqlx::query_as("SELECT * FROM pictures WHERE id = ?")
+        .bind(picture_id)
+        .fetch_optional(&mut *conn)
+        .await?;
 
     Ok(picture)
 }

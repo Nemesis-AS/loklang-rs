@@ -5,7 +5,9 @@ use sqlx::{
 };
 
 pub mod albums;
+pub mod app_state;
 pub mod artists;
+pub mod cleanup;
 pub mod pictures;
 pub mod playlists;
 pub mod tracks;

@@ -1,4 +1,4 @@
-use crate::{Asset, utils::static_resolver::handle_embedded_file};
+use crate::{utils::static_resolver::handle_embedded_file, Asset};
 use actix_web::{
     get,
     web::{Path, ServiceConfig},

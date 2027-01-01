@@ -2,7 +2,6 @@ use std::collections::HashMap;
 
 use serde::Serialize;
 use sqlx::{prelude::FromRow, Acquire, Row, Sqlite, SqliteConnection};
-use time::OffsetDateTime;
 use uuid::Uuid;
 
 use crate::{
@@ -78,32 +77,25 @@ impl TrackRes {
 async fn find_by_checksum(
     conn: &mut SqliteConnection,
     checksum: &str,
-) -> Option<(String, Option<i64>)> {
+) -> Result<Option<(String, Option<i64>)>, sqlx::Error> {
     let res = sqlx::query("SELECT id, deleted_at FROM tracks WHERE checksum = ?")
         .bind(checksum)
         .fetch_optional(conn)
-        .await
-        .expect("[error] failed to search db");
+        .await?;
 
-    if let Some(row) = res {
-        Some((row.get(0), row.get(1)))
-    } else {
-        None
-    }
+    Ok(res.map(|row| (row.get(0), row.get(1))))
 }
 
-async fn find_by_filepath(conn: &mut SqliteConnection, filepath: &str) -> Option<String> {
+async fn find_by_filepath(
+    conn: &mut SqliteConnection,
+    filepath: &str,
+) -> Result<Option<String>, sqlx::Error> {
     let res = sqlx::query("SELECT id FROM tracks WHERE filepath = ?")
         .bind(filepath)
         .fetch_optional(conn)
-        .await
-        .expect("[error] failed to search db");
+        .await?;
 
-    if let Some(row) = res {
-        Some(row.get(0))
-    } else {
-        None
-    }
+    Ok(res.map(|row| row.get(0)))
 }
 
 pub async fn insert_track_from_metadata(
@@ -115,7 +107,7 @@ pub async fn insert_track_from_metadata(
     let t: AudioMetadata = track_data.clone();
     let mut track: Track = Track::from_audio_metadata(t);
 
-    if let Some((track_id, deleted_at)) = find_by_checksum(&mut *tx, &track_data.checksum).await {
+    if let Some((track_id, deleted_at)) = find_by_checksum(&mut *tx, &track_data.checksum).await? {
         // Update filepath, and preserve id
 
         if deleted_at.is_some() {
@@ -125,15 +117,15 @@ pub async fn insert_track_from_metadata(
                 .execute(&mut *tx)
                 .await?;
 
-            tx.commit().await.unwrap();
+            tx.commit().await?;
         } else {
-            tx.rollback().await.unwrap();
+            tx.rollback().await?;
         }
 
         return Ok(track_id);
     }
 
-    if let Some(track_id) = find_by_filepath(&mut *tx, &track_data.filepath).await {
+    if let Some(track_id) = find_by_filepath(&mut *tx, &track_data.filepath).await? {
         // Track exists, but data has changed
         track.id = track_id;
     }
@@ -183,21 +175,14 @@ async fn insert(conn: &mut SqliteConnection, track: Track) -> Result<String, sql
 pub async fn remove_by_filepath(
     conn: &mut SqliteConnection,
     filepath: &str,
-) -> Result<String, sqlx::Error> {
-    let now = OffsetDateTime::now_utc();
-    let timestamp = now.unix_timestamp();
-
-    let row = sqlx::query("UPDATE tracks SET deleted_at = ? WHERE filepath = ? RETURNING id")
-        .bind(timestamp)
-        .bind(&filepath)
-        .fetch_optional(&mut *conn)
-        .await?;
-
-    if let Some(val) = row {
-        Ok(val.get(0))
-    } else {
-        Ok(String::new())
-    }
+) -> Result<u64, sqlx::Error> {
+    let result = sqlx::query(
+        "UPDATE tracks SET deleted_at = unixepoch() WHERE filepath = ? AND deleted_at IS NULL",
+    )
+    .bind(filepath)
+    .execute(conn)
+    .await?;
+    Ok(result.rows_affected())
 }
 
 pub async fn get_all_tracks<'a, A>(acquire: A) -> Result<Vec<TrackRes>, sqlx::Error>

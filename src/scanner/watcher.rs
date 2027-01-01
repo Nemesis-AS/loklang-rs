@@ -5,7 +5,7 @@ use tokio::sync::mpsc;
 
 use crate::{
     db::DbPool,
-    scanner::{scan_dir, scan_file, soft_delete_track},
+    scanner::{scan_dir, scan_file, soft_delete_track, ScanError},
     utils::DebounceQueue,
 };
 
@@ -29,16 +29,22 @@ impl LibraryWatcher {
     }
 
     pub async fn run(mut self) {
+        loop {
+            if let Err(err) = self.watch().await {
+                eprintln!("[watcher] {err}. Retrying in one minute");
+            }
+            tokio::time::sleep(Duration::from_secs(60)).await;
+        }
+    }
+
+    async fn watch(&mut self) -> notify::Result<()> {
         let (tx, mut event_rx) = mpsc::channel(100);
 
         let mut watcher = notify::recommended_watcher(move |event| {
             let _ = tx.blocking_send(event);
-        })
-        .unwrap();
+        })?;
 
-        watcher
-            .watch(&self.root_dir, RecursiveMode::Recursive)
-            .unwrap();
+        watcher.watch(&self.root_dir, RecursiveMode::Recursive)?;
 
         loop {
             tokio::select! {
@@ -63,36 +69,37 @@ impl LibraryWatcher {
                 item = self.rx.recv() => {
                     match item {
                         Some(path) => {
-                            self.handle_event(path).await;
+                            if let Err(err) = self.handle_event(path).await { eprintln!("[watcher] {err}"); }
                         }
                         None => break,
                     }
                 }
             }
         }
+        Ok(())
     }
 
-    async fn handle_event(self: &Self, path_str: String) {
+    async fn handle_event(self: &Self, path_str: String) -> Result<(), ScanError> {
         println!("Handling Path: {}", path_str);
 
         match fs::metadata(&path_str) {
             Ok(meta) => {
                 if meta.is_dir() {
-                    scan_dir(&path_str, &self.pool).await;
+                    scan_dir(&path_str, &self.pool).await?;
                 } else if meta.is_file() {
-                    scan_file(&path_str, &self.pool).await;
+                    scan_file(&path_str, &self.pool).await?;
                 } else {
                     println!("[warning] Unknown file type encountered: {}", path_str);
                 }
             }
             Err(e) if e.kind() == ErrorKind::NotFound => {
-                // @todo! Remove db entry(Mark as removed)
-                soft_delete_track(&path_str, &self.pool).await;
+                soft_delete_track(&path_str, &self.pool).await?;
             }
             Err(e) => println!(
                 "[error] An error occurred while reading file: {}\n{}",
                 path_str, e
             ),
         }
+        Ok(())
     }
 }

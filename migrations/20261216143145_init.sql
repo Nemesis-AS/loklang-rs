@@ -92,6 +92,12 @@ CREATE TABLE playlist_tracks (
   UNIQUE (playlist_id, position)
 );
 
+CREATE TABLE app_state (
+  key TEXT PRIMARY KEY NOT NULL,
+  value TEXT NOT NULL,
+  updated_at INTEGER NOT NULL DEFAULT(unixepoch())
+);
+
 CREATE INDEX idx_track_artists_artist
 ON track_artists(artist_id);
 
@@ -109,3 +115,12 @@ ON lyrics(track_id);
 
 CREATE INDEX idx_playlist_track_playlist
 ON playlist_tracks(playlist_id);
+
+CREATE INDEX idx_tracks_deleted_at 
+ON tracks(deleted_at) WHERE deleted_at IS NOT NULL;
+
+CREATE INDEX idx_tracks_album 
+ON tracks(album_id);
+
+CREATE INDEX idx_playlist_tracks_track 
+ON playlist_tracks(track_id);

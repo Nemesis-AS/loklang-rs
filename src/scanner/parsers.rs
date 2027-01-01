@@ -5,7 +5,7 @@ use lofty::{
     file::AudioFile,
     flac::{FlacFile, FlacProperties},
     mpeg::MpegFile,
-    ogg::{tag::VorbisComments, OggPictureStorage},
+    ogg::OggPictureStorage,
     picture::{self, PictureType},
 };
 
@@ -14,14 +14,16 @@ use crate::scanner::{
     AudioMetadata, MetaPicture,
 };
 
-pub fn parse_flac(filepath: &Path) -> Option<AudioMetadata> {
-    let mut content: File = File::open(&filepath).unwrap();
+pub fn parse_flac(filepath: &Path) -> std::io::Result<Option<AudioMetadata>> {
+    let mut content: File = File::open(filepath)?;
 
     if let Ok(file) = FlacFile::read_from(&mut content, ParseOptions::new()) {
-        let comments: &VorbisComments = file.vorbis_comments()?;
+        let Some(comments) = file.vorbis_comments() else {
+            return Ok(None);
+        };
 
         let mut meta: AudioMetadata = AudioMetadata {
-            filepath: String::from(filepath.to_str().unwrap()),
+            filepath: filepath.to_string_lossy().into_owned(),
             ..Default::default()
         };
 
@@ -74,28 +76,22 @@ pub fn parse_flac(filepath: &Path) -> Option<AudioMetadata> {
         let props: &FlacProperties = file.properties();
         meta.duration = props.duration().as_secs();
 
-        content
-            .seek(std::io::SeekFrom::Start(0))
-            .expect("[error] Failed to seek to file beginning");
+        content.rewind()?;
 
-        meta.checksum = hash_file(&mut content);
+        meta.checksum = hash_file(&mut content)?;
 
-        Some(meta)
+        Ok(Some(meta))
     } else {
-        eprintln!(
-            "Could not parse file metadata!\n{}",
-            &filepath.to_str().unwrap()
-        );
-        None
+        Ok(None)
     }
 }
 
-pub fn parse_mp3(filepath: &Path) -> Option<AudioMetadata> {
-    let mut content: File = File::open(&filepath).unwrap();
+pub fn parse_mp3(filepath: &Path) -> std::io::Result<Option<AudioMetadata>> {
+    let mut content: File = File::open(filepath)?;
 
     if let Ok(file) = MpegFile::read_from(&mut content, ParseOptions::new()) {
         let mut meta: AudioMetadata = AudioMetadata {
-            filepath: filepath.to_str().unwrap_or("").to_string(),
+            filepath: filepath.to_string_lossy().into_owned(),
             ..Default::default()
         };
 
@@ -184,17 +180,11 @@ pub fn parse_mp3(filepath: &Path) -> Option<AudioMetadata> {
         let properties = file.properties();
         meta.duration = properties.duration().as_secs();
 
-        content
-            .seek(std::io::SeekFrom::Start(0))
-            .expect("[error] Failed to seek to file beginning");
-        meta.checksum = hash_file(&mut content);
+        content.rewind()?;
+        meta.checksum = hash_file(&mut content)?;
 
-        Some(meta)
+        Ok(Some(meta))
     } else {
-        eprintln!(
-            "Could not parse file metadata!\n{}",
-            &filepath.to_str().unwrap()
-        );
-        None
+        Ok(None)
     }
 }

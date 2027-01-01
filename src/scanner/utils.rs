@@ -1,4 +1,7 @@
-use std::{fs::File, io::{BufReader, Read}};
+use std::{
+    fs::File,
+    io::{BufReader, Read},
+};
 
 use lofty::{id3::v2::Frame, picture::MimeType};
 use xxhash_rust::xxh3::Xxh3;
@@ -28,13 +31,13 @@ pub fn decode_picture_frame(frame: &Frame) -> Vec<MetaPicture> {
     }
 }
 
-pub fn hash_file(file: &mut File) -> String {
+pub fn hash_file(file: &mut File) -> std::io::Result<String> {
     let mut reader = BufReader::new(file);
     let mut hasher = Xxh3::new();
     let mut buffer = [0u8; 64 * 1024];
 
     loop {
-        let bytes_read = reader.read(&mut buffer).unwrap();
+        let bytes_read = reader.read(&mut buffer)?;
 
         if bytes_read == 0 {
             break;
@@ -43,7 +46,7 @@ pub fn hash_file(file: &mut File) -> String {
         hasher.update(&buffer[..bytes_read]);
     }
 
-    format!("{:016x}", hasher.digest())
+    Ok(format!("{:016x}", hasher.digest()))
 }
 
 // @debug
