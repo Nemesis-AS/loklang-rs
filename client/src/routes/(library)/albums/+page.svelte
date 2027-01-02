@@ -22,7 +22,7 @@
 		<div class="grid grid-cols-2 gap-5 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
 			{#each albums as album (album.id)}
 				<a
-					href={resolve('/albums/[albumId]', { albumId: album.id })}
+					href={resolve('/(library)/albums/[albumId]', { albumId: album.id })}
 					class="flex flex-col gap-2 rounded-md p-2 transition-colors hover:bg-gray-100"
 				>
 					<CoverArt

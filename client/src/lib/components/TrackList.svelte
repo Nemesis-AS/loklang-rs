@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { invalidateAll } from '$app/navigation';
+	import { page } from '$app/state';
 
 	import Icon from '@iconify/svelte';
 	import { ApiError, createApi, type TrackRes } from '#lib';
@@ -18,6 +19,7 @@
 	}
 
 	let { tracks, showAlbum = true, playlistId }: Props = $props();
+	const admin = $derived(page.data.session?.user.role === 'admin');
 
 	let openMenuKey = $state<string | null>(null);
 	let addToPlaylistOpen = $state(false);
@@ -86,8 +88,8 @@
 				<TrackContextMenu
 					{track}
 					bind:open={() => openMenuKey === rowKey, (open) => (openMenuKey = open ? rowKey : null)}
-					onaddtoplaylist={() => openAddToPlaylist(track)}
-					onremovefromplaylist={playlistId && track.position !== undefined
+					onaddtoplaylist={admin ? () => openAddToPlaylist(track) : undefined}
+					onremovefromplaylist={admin && playlistId && track.position !== undefined
 						? () => removeFromPlaylist(track)
 						: undefined}
 				/>
@@ -96,4 +98,6 @@
 	{/each}
 </div>
 
-<AddToPlaylistModal bind:open={addToPlaylistOpen} track={selectedTrack} />
+{#if admin}
+	<AddToPlaylistModal bind:open={addToPlaylistOpen} track={selectedTrack} />
+{/if}

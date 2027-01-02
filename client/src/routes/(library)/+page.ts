@@ -2,7 +2,9 @@ import { createApi } from '#lib/api/client.js';
 
 import type { PageLoad } from './$types';
 
-export const load: PageLoad = async ({ fetch }) => {
+export const load: PageLoad = async ({ fetch, parent, depends }) => {
+	await parent();
+	depends('loklang:library');
 	try {
 		const tracks = await createApi(fetch).getTracks();
 

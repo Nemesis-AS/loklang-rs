@@ -21,6 +21,7 @@ pub async fn init_db() -> Result<DbPool, sqlx::Error> {
 
     let connection_opts = SqliteConnectOptions::new()
         .filename(&db_url)
+        .create_if_missing(true)
         .foreign_keys(true);
 
     let pool: DbPool = SqlitePoolOptions::new()

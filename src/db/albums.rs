@@ -176,7 +176,8 @@ where
         "SELECT t.*, al.title AS album \
          FROM tracks AS t \
          LEFT JOIN albums AS al ON t.album_id = al.id \
-         WHERE t.album_id = ? AND t.deleted_at IS NULL",
+         WHERE t.album_id = ? AND t.deleted_at IS NULL \
+         ORDER BY COALESCE(t.disc_number, 1), t.track_number NULLS LAST, t.id",
     )
     .bind(album_id)
     .fetch_all(&mut *conn)

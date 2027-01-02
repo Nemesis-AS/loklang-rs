@@ -21,7 +21,7 @@
 		<div class="grid grid-cols-2 gap-5 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
 			{#each artists as artist (artist.id)}
 				<a
-					href={resolve('/artists/[artistId]', { artistId: artist.id })}
+					href={resolve('/(library)/artists/[artistId]', { artistId: artist.id })}
 					class="flex flex-col gap-2 rounded-md p-2 transition-colors hover:bg-gray-100"
 				>
 					<img

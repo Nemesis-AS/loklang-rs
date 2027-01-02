@@ -26,7 +26,11 @@ impl DebounceQueue {
         tokio::spawn(async move {
             let mut pending = HashSet::new();
 
-            while let Some(msg) = rx.recv().await {
+            loop {
+                let msg = tokio::select! {
+                    _ = ready_tx.closed() => break,
+                    Some(msg) = rx.recv() => msg,
+                };
                 match msg {
                     Message::Push(item) => {
                         if pending.insert(item.clone()) {

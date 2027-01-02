@@ -9,6 +9,7 @@ use std::{
     io,
     path::{Path, PathBuf},
 };
+use tokio::sync::watch;
 use walkdir::WalkDir;
 
 use crate::{
@@ -53,12 +54,27 @@ pub struct MetaPicture {
 
 pub type ScanError = Box<dyn std::error::Error + Send + Sync>;
 
-async fn inventory(root: &str) -> Result<HashSet<PathBuf>, ScanError> {
+fn check_stopped(stop: Option<&watch::Receiver<bool>>) -> io::Result<()> {
+    if stop.is_some_and(|stop| *stop.borrow()) {
+        return Err(io::Error::new(
+            io::ErrorKind::Interrupted,
+            "Scanner stopped",
+        ));
+    }
+    Ok(())
+}
+
+async fn inventory(
+    root: &str,
+    stop: Option<&watch::Receiver<bool>>,
+) -> Result<HashSet<PathBuf>, ScanError> {
     let root = PathBuf::from(root);
+    let stop = stop.cloned();
     tokio::task::spawn_blocking(move || {
         ensure_root(&root)?;
         let mut files = HashSet::new();
-        for entry in WalkDir::new(root) {
+        for entry in WalkDir::new(root).follow_root_links(false) {
+            check_stopped(stop.as_ref())?;
             let entry = entry?;
             if entry.file_type().is_file() {
                 files.insert(entry.into_path());
@@ -69,16 +85,21 @@ async fn inventory(root: &str) -> Result<HashSet<PathBuf>, ScanError> {
     .await?
 }
 
-pub async fn reconcile(root: &str, pool: &DbPool) -> Result<(usize, u64), ScanError> {
-    let files = inventory(root).await?;
+pub async fn reconcile(
+    root: &str,
+    pool: &DbPool,
+    stop: Option<&watch::Receiver<bool>>,
+) -> Result<(usize, u64), ScanError> {
+    let files = inventory(root, stop).await?;
     let active: Vec<String> =
         sqlx::query_scalar("SELECT filepath FROM tracks WHERE deleted_at IS NULL")
             .fetch_all(pool)
             .await?;
     let mut missing = Vec::new();
     for path in active {
+        check_stopped(stop)?;
         let file = Path::new(&path);
-        if file.starts_with(root) && !files.contains(file) && !file.try_exists()? {
+        if !file.starts_with(root) || (!files.contains(file) && !file.try_exists()?) {
             missing.push(path);
         }
     }
@@ -87,7 +108,9 @@ pub async fn reconcile(root: &str, pool: &DbPool) -> Result<(usize, u64), ScanEr
     let mut tx = pool.begin().await?;
     let mut removed = 0;
     for path in missing {
-        if !Path::new(&path).try_exists()? {
+        check_stopped(stop)?;
+        let path_on_disk = Path::new(&path);
+        if !path_on_disk.starts_with(root) || !path_on_disk.try_exists()? {
             removed += remove_by_filepath(&mut tx, &path).await?;
         }
     }
@@ -95,6 +118,7 @@ pub async fn reconcile(root: &str, pool: &DbPool) -> Result<(usize, u64), ScanEr
     tx.commit().await?;
 
     for path in &files {
+        check_stopped(stop)?;
         scan_file(path, pool).await?;
     }
     ensure_root(root)?;
@@ -108,8 +132,13 @@ fn ensure_root(root: impl AsRef<Path>) -> io::Result<()> {
     Ok(())
 }
 
-pub async fn scan_dir(root: &str, pool: &DbPool) -> Result<(), ScanError> {
-    for path in inventory(root).await? {
+pub async fn scan_dir(
+    root: &str,
+    pool: &DbPool,
+    stop: &watch::Receiver<bool>,
+) -> Result<(), ScanError> {
+    for path in inventory(root, Some(stop)).await? {
+        check_stopped(Some(stop))?;
         scan_file(path, pool).await?;
     }
     Ok(())

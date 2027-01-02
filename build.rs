@@ -1,10 +1,12 @@
 use std::env;
+use std::fs;
 use std::process::Command;
 
 // Help here: https://stackoverflow.com/questions/78242352/why-i-get-program-not-found-error-on-running-npm-v-command-with-rust-command
 
 fn main() {
     if Ok("release".to_owned()) != env::var("PROFILE") {
+        fs::create_dir_all("static").expect("Failed to create the static asset directory");
         println!("Skipping SvelteKit build in development mode!");
         return;
     }

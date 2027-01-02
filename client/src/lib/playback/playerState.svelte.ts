@@ -1,4 +1,4 @@
-import { PUBLIC_DEV_BASE_URL } from '$app/env/public';
+import { createApi } from '#lib/api/client.js';
 import type { TrackRes } from '#lib/api/types.js';
 import {
 	advance,
@@ -108,7 +108,7 @@ function start(next: Playback | null) {
 	const track = currentTrack(next);
 	if (!track) return;
 	playback = next;
-	audio.src = PUBLIC_DEV_BASE_URL.replace(/\/$/, '') + '/stream/' + encodeURIComponent(track.id);
+	audio.src = createApi().streamUrl(track.id);
 	resume(audio);
 }
 

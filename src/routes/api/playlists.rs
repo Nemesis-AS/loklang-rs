@@ -16,6 +16,7 @@ use crate::db::{
     },
     DbPool,
 };
+use crate::routes::Admin;
 
 #[derive(Deserialize)]
 struct CreatePlaylistBody {
@@ -53,6 +54,7 @@ async fn get_playlist_by_id(path: Path<String>, pool: Data<DbPool>) -> AResult<i
 }
 
 async fn create_playlist(
+    _: Admin,
     data: Json<CreatePlaylistBody>,
     pool: Data<DbPool>,
 ) -> AResult<impl Responder> {
@@ -68,6 +70,7 @@ async fn create_playlist(
 }
 
 async fn update_playlist(
+    _: Admin,
     path: Path<String>,
     data: Json<CreatePlaylistBody>,
     pool: Data<DbPool>,
@@ -82,7 +85,11 @@ async fn update_playlist(
     Ok(HttpResponse::Ok().json(json!({ "id": updated_id })))
 }
 
-async fn delete_playlist(path: Path<String>, pool: Data<DbPool>) -> AResult<impl Responder> {
+async fn delete_playlist(
+    _: Admin,
+    path: Path<String>,
+    pool: Data<DbPool>,
+) -> AResult<impl Responder> {
     let playlist_id = path.into_inner();
 
     let updated_id = delete_playlist_from_db(&**pool, &playlist_id)
@@ -93,6 +100,7 @@ async fn delete_playlist(path: Path<String>, pool: Data<DbPool>) -> AResult<impl
 }
 
 async fn insert_track(
+    _: Admin,
     path: Path<String>,
     data: Json<InsertTrackBody>,
     pool: Data<DbPool>,
@@ -108,6 +116,7 @@ async fn insert_track(
 }
 
 async fn remove_track(
+    _: Admin,
     path: Path<(String, String)>,
     query: web::Query<RemoveTrackQuery>,
     pool: Data<DbPool>,

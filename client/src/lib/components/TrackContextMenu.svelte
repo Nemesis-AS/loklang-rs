@@ -7,7 +7,7 @@
 	interface Props {
 		track: TrackRes;
 		open?: boolean;
-		onaddtoplaylist: () => void;
+		onaddtoplaylist?: () => void;
 		onremovefromplaylist?: () => void;
 	}
 
@@ -51,7 +51,7 @@
 
 	function handleAddToPlaylist() {
 		open = false;
-		onaddtoplaylist();
+		onaddtoplaylist?.();
 	}
 
 	function handleRemoveFromPlaylist() {
@@ -98,15 +98,17 @@
 			>
 				<Icon icon="lucide:list-end" class="size-4" /> Add to End of Up Next
 			</button>
-			<button
-				type="button"
-				role="menuitem"
-				class="flex w-full items-center gap-2 whitespace-nowrap rounded-md px-3 py-2 text-left text-sm text-gray-700 transition-colors hover:bg-gray-100 hover:text-gray-900 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-gray-300"
-				onclick={handleAddToPlaylist}
-			>
-				<Icon icon="lucide:list-plus" class="size-4" />
-				<span>Add to playlist</span>
-			</button>
+			{#if onaddtoplaylist}
+				<button
+					type="button"
+					role="menuitem"
+					class="flex w-full items-center gap-2 whitespace-nowrap rounded-md px-3 py-2 text-left text-sm text-gray-700 transition-colors hover:bg-gray-100 hover:text-gray-900 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-gray-300"
+					onclick={handleAddToPlaylist}
+				>
+					<Icon icon="lucide:list-plus" class="size-4" />
+					<span>Add to playlist</span>
+				</button>
+			{/if}
 			{#if onremovefromplaylist}
 				<button
 					type="button"

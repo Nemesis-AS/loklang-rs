@@ -5,7 +5,6 @@ edition = "2021"
 build = "build.rs"
 
 [dependencies]
-actix-cors = "0.7.0"
 actix-files = "0.7.11"
 actix-web = "4.25.0"
 base64 = "0.23.1"
@@ -31,5 +30,10 @@ tokio = { version = "1.55.0", features = [
   "macros",
   "sync",
   "time",
+  "signal",
 ] }
 xxhash-rust = { version = "0.8.21", features = ["xxh3"] }
+argon2 = "0.5"
+sha2 = "0.10"
+subtle = "2"
+url = "2"
