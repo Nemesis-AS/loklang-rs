@@ -33,6 +33,7 @@ pub fn register(config: &mut ServiceConfig) {
             )
             .route("/setup/admin", web::post().to(auth::setup))
             .route("/library/status", web::get().to(library::status))
+            .configure(auth::users::register)
             .service(
                 scope("/admin/library-config")
                     .route("", web::get().to(library::get))
@@ -56,7 +57,7 @@ pub fn user(req: &HttpRequest) -> Result<User, ApiError> {
         .ok_or_else(|| ApiError::unauthenticated(false))
 }
 
-pub struct Admin;
+pub struct Admin(pub i64);
 
 impl FromRequest for Admin {
     type Error = ApiError;
@@ -65,7 +66,7 @@ impl FromRequest for Admin {
     fn from_request(req: &HttpRequest, _: &mut actix_web::dev::Payload) -> Self::Future {
         ready(user(req).and_then(|user| {
             if user.role == Role::Admin {
-                Ok(Self)
+                Ok(Self(user.id))
             } else {
                 Err(ApiError::forbidden("This action requires an admin."))
             }
@@ -125,7 +126,7 @@ async fn authorize(req: &ServiceRequest) -> Result<Option<HttpResponse>, ApiErro
         }
     }
 
-    let Some(user) = auth::current_user(req.request(), pool).await? else {
+    let Some(user) = auth::current_user(req.request(), pool.get_ref()).await? else {
         let setup = !auth::has_users(pool).await?;
         if api || !read {
             return Err(ApiError::unauthenticated(setup));

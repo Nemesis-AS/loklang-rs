@@ -10,6 +10,14 @@ Choose an absolute folder on the server, set the rescan and deleted-track retent
 
 Loklang creates `./data/db.sqlite3` relative to the working directory. Launch it from the same working directory each time to keep the same library and admin account.
 
+## Admin settings
+
+Open **Settings → General Config** to change the music folder or scan intervals. **Settings → User Management** lets admins add users and manage existing accounts without restarting Loklang.
+
+Select **Add user**, enter a username and password, and choose Member or Admin. Open the **•••** actions beside a username to edit the account, sign it out everywhere, disable or re-enable it, or permanently remove it. Disabling blocks sign-in until you re-enable the account. Removing an account leaves the shared music library and playlists intact.
+
+Changing a password or role signs that user out on all devices. Leave the password blank when editing to keep the existing one. You can change your own username and password, but you cannot demote, disable, or remove yourself.
+
 ## Startup configuration
 
 The default URL is `http://127.0.0.1:8080`. Use `loklang --port 8090` for a one-off launch or copy `config.example.ini` to `config.ini` beside the executable for persistent settings. Loklang checks `--port`, `LOKLANG_PORT`, and then the file.

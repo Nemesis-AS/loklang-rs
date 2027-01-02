@@ -3,7 +3,6 @@
 	import { resolve } from '$app/paths';
 	import Icon from '@iconify/svelte';
 	import { AccountApiError, accountApi, type FolderListing } from '#lib/api/account.js';
-	import SignOut from '#lib/components/layout/SignOut.svelte';
 	import Button from '#lib/components/ui/Button.svelte';
 	import Modal from '#lib/components/ui/Modal.svelte';
 	import type { PageProps } from './$types';
@@ -123,97 +122,76 @@
 	}
 </script>
 
-<div class="min-h-screen bg-gray-100 text-gray-900">
-	<header class="border-b border-gray-200 bg-white">
-		<div class="mx-auto flex max-w-3xl items-center justify-between gap-3 px-4 py-3 sm:px-8">
-			{#if firstSetup}
-				<span class="font-Doto text-xl font-bold uppercase">Loklang</span>
-			{:else}
-				<a
-					href={resolve('/(library)')}
-					class="flex items-center gap-2 rounded px-2 py-1 hover:bg-gray-100"
-				>
-					<Icon icon="lucide:arrow-left" class="size-4" />
-					Library
-				</a>
-			{/if}
-			<SignOut />
+<h1 class="mb-5 text-2xl font-semibold tracking-tight">
+	{firstSetup ? 'Set up your library' : 'General Config'}
+</h1>
+<form
+	method="post"
+	onsubmit={submit}
+	class="rounded-xl border border-gray-200 bg-white p-5 shadow-sm sm:p-8"
+>
+	<fieldset disabled={busy} class="space-y-5">
+		<div>
+			<label for="music-folder" class="block text-sm font-medium">Music folder</label>
+			<div class="mt-1.5 flex flex-wrap items-center gap-2 sm:flex-nowrap">
+				<input
+					id="music-folder"
+					class={field + ' mt-0 min-w-0 sm:flex-1'}
+					bind:value={() => displayPath(root), (value) => (root = value)}
+					type="text"
+					autocomplete="off"
+					spellcheck="false"
+					required
+					aria-describedby="music-folder-help"
+				/>
+				<Button class="shrink-0 whitespace-nowrap" variant="secondary" onclick={openPicker}>
+					<Icon icon="lucide:folder-open" class="size-4" />
+					Browse folders
+				</Button>
+			</div>
+			<p id="music-folder-help" class="mt-2 text-sm text-gray-600">
+				Enter the full path to a folder on the Loklang server.
+			</p>
 		</div>
-	</header>
-
-	<main class="mx-auto max-w-3xl px-4 py-8 sm:px-8 sm:py-12">
-		<h1 class="mb-5 text-2xl font-semibold tracking-tight">
-			{firstSetup ? 'Set up your library' : 'Library settings'}
-		</h1>
-		<form
-			method="post"
-			onsubmit={submit}
-			class="rounded-xl border border-gray-200 bg-white p-5 shadow-sm sm:p-8"
-		>
-			<fieldset disabled={busy} class="space-y-5">
-				<div>
-					<label for="music-folder" class="block text-sm font-medium">Music folder</label>
-					<div class="mt-1.5 flex flex-wrap items-center gap-2 sm:flex-nowrap">
-						<input
-							id="music-folder"
-							class={field + ' mt-0 min-w-0 sm:flex-1'}
-							bind:value={() => displayPath(root), (value) => (root = value)}
-							type="text"
-							autocomplete="off"
-							spellcheck="false"
-							required
-							aria-describedby="music-folder-help"
-						/>
-						<Button class="shrink-0 whitespace-nowrap" variant="secondary" onclick={openPicker}>
-							<Icon icon="lucide:folder-open" class="size-4" />
-							Browse folders
-						</Button>
-					</div>
-					<p id="music-folder-help" class="mt-2 text-sm text-gray-600">
-						Enter the full path to a folder on the Loklang server.
-					</p>
-				</div>
-				<div class="grid gap-5 sm:grid-cols-2">
-					<label class="block text-sm font-medium">
-						Rescan frequency (hours)
-						<input
-							class={field}
-							bind:value={rescanHours}
-							type="number"
-							min="1"
-							max="8760"
-							step="1"
-							required
-						/>
-					</label>
-					<label class="block text-sm font-medium">
-						Deleted-track retention (hours)
-						<input
-							class={field}
-							bind:value={retentionHours}
-							type="number"
-							min="1"
-							max="8760"
-							step="1"
-							required
-						/>
-					</label>
-				</div>
-				{#if failure}
-					<p class="text-sm text-red-700" role="alert">{failure}</p>
-				{/if}
-				{#if restarting}
-					<p class="text-sm text-gray-700" role="status">Restarting Loklang. Reconnecting…</p>
-				{/if}
-				<div class="border-t border-gray-200 pt-5">
-					<Button type="submit" variant="primary" disabled={busy || unchanged}>
-						{firstSetup ? 'Start scan' : 'Save and restart'}
-					</Button>
-				</div>
-			</fieldset>
-		</form>
-	</main>
-</div>
+		<div class="grid gap-5 sm:grid-cols-2">
+			<label class="block text-sm font-medium">
+				Rescan frequency (hours)
+				<input
+					class={field}
+					bind:value={rescanHours}
+					type="number"
+					min="1"
+					max="8760"
+					step="1"
+					required
+				/>
+			</label>
+			<label class="block text-sm font-medium">
+				Deleted-track retention (hours)
+				<input
+					class={field}
+					bind:value={retentionHours}
+					type="number"
+					min="1"
+					max="8760"
+					step="1"
+					required
+				/>
+			</label>
+		</div>
+		{#if failure}
+			<p class="text-sm text-red-700" role="alert">{failure}</p>
+		{/if}
+		{#if restarting}
+			<p class="text-sm text-gray-700" role="status">Restarting Loklang. Reconnecting…</p>
+		{/if}
+		<div class="border-t border-gray-200 pt-5">
+			<Button type="submit" variant="primary" disabled={busy || unchanged}>
+				{firstSetup ? 'Start scan' : 'Save and restart'}
+			</Button>
+		</div>
+	</fieldset>
+</form>
 
 <Modal bind:open={confirmOpen}>
 	{#snippet header()}

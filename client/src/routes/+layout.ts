@@ -23,8 +23,8 @@ export const load: LayoutLoad = async ({ fetch, route }) => {
 	if (authPage || (session.needsLibrarySetup && !settingsPage)) {
 		redirect(303, session.needsLibrarySetup ? '/admin/settings' : '/');
 	}
-	if (settingsPage && session.user.role !== 'admin') {
-		error(403, 'Only an admin can manage library settings.');
+	if ((settingsPage || route.id === '/admin/settings/users') && session.user.role !== 'admin') {
+		error(403, 'Only an admin can manage settings.');
 	}
 	return { session };
 };

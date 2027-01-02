@@ -22,6 +22,8 @@ use uuid::Uuid;
 
 use crate::{db::DbPool, error::ApiError, library::Library};
 
+pub mod users;
+
 const SESSION_COOKIE: &str = "loklang_session";
 const SESSION_SECONDS: i64 = 7 * 24 * 60 * 60;
 const RATE_WINDOW: Duration = Duration::from_secs(60);
@@ -38,6 +40,8 @@ pub enum Role {
 
 #[derive(Clone, Serialize, sqlx::FromRow)]
 pub struct User {
+    #[serde(skip)]
+    pub id: i64,
     pub username: String,
     pub role: Role,
 }
@@ -160,16 +164,19 @@ fn token_hash(token: &str) -> String {
     format!("{:x}", Sha256::digest(token.as_bytes()))
 }
 
-pub async fn current_user(req: &HttpRequest, pool: &DbPool) -> Result<Option<User>, ApiError> {
+pub async fn current_user<'e>(
+    req: &HttpRequest,
+    db: impl sqlx::Executor<'e, Database = sqlx::Sqlite>,
+) -> Result<Option<User>, ApiError> {
     let Some(token) = session_token(req) else {
         return Ok(None);
     };
     Ok(sqlx::query_as(
-        "SELECT users.username, users.role FROM sessions JOIN users ON users.id = sessions.user_id
-         WHERE sessions.token_hash = ? AND sessions.expires_at > unixepoch()",
+        "SELECT users.id, users.username, users.role FROM sessions JOIN users ON users.id = sessions.user_id
+         WHERE sessions.token_hash = ? AND sessions.expires_at > unixepoch() AND users.enabled",
     )
     .bind(token_hash(&token))
-    .fetch_optional(pool)
+    .fetch_optional(db)
     .await?)
 }
 
@@ -276,8 +283,8 @@ pub async fn login(
     if username.len() > 32 || password.len() > 512 {
         return Err(ApiError::invalid_login());
     }
-    let account = sqlx::query_as::<_, (i64, String, String, Role)>(
-        "SELECT id, username, password_hash, role FROM users WHERE username = ?",
+    let account = sqlx::query_as::<_, (i64, i64, String)>(
+        "SELECT id, session_version, password_hash FROM users WHERE username = ? AND enabled",
     )
     .bind(username.trim())
     .fetch_optional(pool.get_ref())
@@ -287,19 +294,53 @@ pub async fn login(
         .map(|entry| &entry.2)
         .unwrap_or(&auth.dummy_hash);
     let valid = verify_password(password, hash.to_owned()).await?;
-    let Some((id, username, _, role)) = account.filter(|_| valid) else {
+    let Some((id, version, _)) = account.filter(|_| valid) else {
         return Err(ApiError::invalid_login());
     };
-    auth.refund_success(attempt);
-    let mut tx = pool.begin().await?;
+    // Revocation during password verification must also cancel this pending login.
+    let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
+    let user = sqlx::query_as::<_, User>(
+        "SELECT id, username, role FROM users
+         WHERE id = ? AND username = ? AND enabled AND session_version = ?",
+    )
+    .bind(id)
+    .bind(username.trim())
+    .bind(version)
+    .fetch_optional(&mut *tx)
+    .await?
+    .ok_or_else(ApiError::invalid_login)?;
     let token = create_session(&mut tx, &req, id).await?;
     tx.commit().await?;
+    auth.refund_success(attempt);
     Ok(HttpResponse::Ok()
         .cookie(auth.cookie(token, SESSION_SECONDS))
         .json(Session {
-            user: User { username, role },
-            needs_library_setup: role == Role::Admin && !library.configured(),
+            needs_library_setup: user.role == Role::Admin && !library.configured(),
+            user,
         }))
+}
+
+fn validate_username(username: &str) -> Result<String, ApiError> {
+    let username = username.trim().to_owned();
+    if !(3..=32).contains(&username.len())
+        || !username
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || b"_.-".contains(&byte))
+    {
+        return Err(ApiError::bad_request(
+            "Use 3–32 letters, numbers, dots, underscores, or hyphens for the username.",
+        ));
+    }
+    Ok(username)
+}
+
+async fn new_password(password: String) -> Result<String, ApiError> {
+    if !(15..=128).contains(&password.chars().count()) {
+        return Err(ApiError::bad_request(
+            "Use a password with 15–128 characters.",
+        ));
+    }
+    hash_password(password).await
 }
 
 pub async fn setup(
@@ -322,22 +363,8 @@ pub async fn setup(
         return Err(ApiError::bad_request("The setup code is incorrect."));
     }
     let Credentials { username, password } = input.credentials;
-    let username = username.trim().to_owned();
-    if !(3..=32).contains(&username.len())
-        || !username
-            .bytes()
-            .all(|byte| byte.is_ascii_alphanumeric() || b"_.-".contains(&byte))
-    {
-        return Err(ApiError::bad_request(
-            "Use 3–32 letters, numbers, dots, underscores, or hyphens for the username.",
-        ));
-    }
-    if !(15..=128).contains(&password.chars().count()) {
-        return Err(ApiError::bad_request(
-            "Use a password with 15–128 characters.",
-        ));
-    }
-    let hash = hash_password(password).await?;
+    let username = validate_username(&username)?;
+    let hash = new_password(password).await?;
     let mut tx = pool.begin().await?;
     let id = sqlx::query_scalar(
         "INSERT INTO users (username, password_hash, role)
@@ -354,6 +381,7 @@ pub async fn setup(
         .cookie(auth.cookie(token, SESSION_SECONDS))
         .json(Session {
             user: User {
+                id,
                 username,
                 role: Role::Admin,
             },
