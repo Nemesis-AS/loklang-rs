@@ -288,6 +288,63 @@ where
     Ok(())
 }
 
+pub async fn move_playlist_track<'a, A>(
+    acquire: A,
+    playlist_id: &str,
+    source: (i64, &str),
+    target: (i64, &str),
+) -> Result<(), sqlx::Error>
+where
+    A: Acquire<'a, Database = Sqlite>,
+{
+    let mut tx = acquire.begin().await?;
+    let (first, last) = if source.0 <= target.0 {
+        (source, target)
+    } else {
+        (target, source)
+    };
+    let rows: Vec<(i64, String)> = sqlx::query_as(
+        "SELECT pt.position, pt.track_id FROM playlist_tracks pt \
+         JOIN tracks t ON t.id = pt.track_id \
+         WHERE pt.playlist_id = ? AND pt.position BETWEEN ? AND ? \
+         AND t.deleted_at IS NULL ORDER BY pt.position",
+    )
+    .bind(playlist_id)
+    .bind(first.0)
+    .bind(last.0)
+    .fetch_all(&mut *tx)
+    .await?;
+
+    fn entry((position, id): &(i64, String)) -> (i64, &str) {
+        (*position, id.as_str())
+    }
+    if rows.first().map(entry) != Some(first) || rows.last().map(entry) != Some(last) {
+        return Err(sqlx::Error::RowNotFound);
+    }
+
+    // Keep the unique position slots fixed, including gaps occupied by hidden tracks.
+    let mut ids: Vec<_> = rows.iter().map(|(_, id)| id).collect();
+    if source.0 < target.0 {
+        ids.rotate_left(1);
+    } else {
+        ids.rotate_right(1);
+    }
+    for ((position, old_id), id) in rows.iter().zip(ids) {
+        if id == old_id {
+            continue;
+        }
+        sqlx::query(
+            "UPDATE playlist_tracks SET track_id = ? WHERE playlist_id = ? AND position = ?",
+        )
+        .bind(id)
+        .bind(playlist_id)
+        .bind(*position)
+        .execute(&mut *tx)
+        .await?;
+    }
+    tx.commit().await
+}
+
 pub async fn update_playlist_info<'a, A>(
     acquire: A,
     playlist_id: &str,
@@ -298,12 +355,15 @@ where
 {
     let mut conn = acquire.acquire().await?;
 
-    sqlx::query("UPDATE playlists SET title = ? WHERE id = ?")
+    let result = sqlx::query("UPDATE playlists SET title = ? WHERE id = ?")
         .bind(playlist_title)
         .bind(playlist_id)
         .execute(&mut *conn)
         .await?;
 
+    if result.rows_affected() == 0 {
+        return Err(sqlx::Error::RowNotFound);
+    }
     Ok(playlist_id.to_string())
 }
 
@@ -313,11 +373,14 @@ where
 {
     let mut conn = acquire.acquire().await?;
 
-    sqlx::query("DELETE FROM playlists WHERE id = ?")
+    let result = sqlx::query("DELETE FROM playlists WHERE id = ?")
         .bind(playlist_id)
         .execute(&mut *conn)
         .await?;
 
+    if result.rows_affected() == 0 {
+        return Err(sqlx::Error::RowNotFound);
+    }
     Ok(playlist_id.to_string())
 }
 
@@ -325,6 +388,107 @@ where
 mod tests {
     use super::*;
     use sqlx::sqlite::SqlitePoolOptions;
+
+    async fn playlist_pool() -> sqlx::SqlitePool {
+        let pool = SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect("sqlite::memory:")
+            .await
+            .unwrap();
+        crate::db::run_migrations(&pool).await.unwrap();
+        sqlx::raw_sql(
+            "INSERT INTO playlists (id, title) VALUES ('p', 'Songs'), ('q', 'Other');
+             INSERT INTO tracks (id, filepath, title, checksum, deleted_at) VALUES
+               ('a','a','A','a',NULL), ('b','b','B','b',NULL),
+               ('c','c','C','c',NULL), ('x','x','Hidden','x',1);
+             INSERT INTO playlist_tracks VALUES
+               ('p','a',0), ('p','x',5), ('p','b',10), ('p','a',20), ('p','c',30),
+               ('q','c',0);",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        pool
+    }
+
+    async fn order(pool: &sqlx::SqlitePool) -> Vec<String> {
+        sqlx::query_scalar(
+            "SELECT track_id FROM playlist_tracks WHERE playlist_id = 'p' ORDER BY position",
+        )
+        .fetch_all(pool)
+        .await
+        .unwrap()
+    }
+
+    #[tokio::test]
+    async fn move_preserves_duplicates_and_hidden_slots() {
+        let pool = playlist_pool().await;
+        move_playlist_track(&pool, "p", (0, "a"), (30, "c"))
+            .await
+            .unwrap();
+        assert_eq!(order(&pool).await, ["b", "x", "a", "c", "a"]);
+        move_playlist_track(&pool, "p", (30, "a"), (20, "c"))
+            .await
+            .unwrap();
+        assert_eq!(order(&pool).await, ["b", "x", "a", "a", "c"]);
+        move_playlist_track(&pool, "p", (10, "a"), (10, "a"))
+            .await
+            .unwrap();
+        assert_eq!(order(&pool).await, ["b", "x", "a", "a", "c"]);
+    }
+
+    #[tokio::test]
+    async fn stale_or_failed_moves_leave_order_intact() {
+        let pool = playlist_pool().await;
+        for (source, target) in [
+            ((0, "b"), (30, "c")),
+            ((0, "a"), (30, "b")),
+            ((0, "a"), (5, "x")),
+            ((0, "a"), (40, "c")),
+        ] {
+            assert!(matches!(
+                move_playlist_track(&pool, "p", source, target).await,
+                Err(sqlx::Error::RowNotFound)
+            ));
+        }
+        sqlx::query(
+            "CREATE TRIGGER fail_second_update BEFORE UPDATE ON playlist_tracks
+             WHEN OLD.position = 10 BEGIN SELECT RAISE(ABORT, 'test'); END",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        assert!(move_playlist_track(&pool, "p", (0, "a"), (30, "c"))
+            .await
+            .is_err());
+        assert_eq!(order(&pool).await, ["a", "x", "b", "a", "c"]);
+    }
+
+    #[tokio::test]
+    async fn deleting_playlist_preserves_library_and_other_playlists() {
+        let pool = playlist_pool().await;
+        update_playlist_info(&pool, "p", "Road trip").await.unwrap();
+        let playlist = get_playlist_by_id(&pool, "p").await.unwrap().unwrap();
+        assert_eq!(playlist.playlist.title, "Road trip");
+        delete_playlist(&pool, "p").await.unwrap();
+        assert!(order(&pool).await.is_empty());
+        assert!(delete_playlist(&pool, "p").await.is_err());
+        assert!(update_playlist_info(&pool, "p", "Gone").await.is_err());
+        assert_eq!(
+            get_playlist_by_id(&pool, "q")
+                .await
+                .unwrap()
+                .unwrap()
+                .tracks
+                .len(),
+            1
+        );
+        let count: i64 = sqlx::query_scalar("SELECT count(*) FROM tracks")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert_eq!(count, 4);
+    }
 
     #[tokio::test]
     async fn playlist_json_includes_position() {

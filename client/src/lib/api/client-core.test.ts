@@ -138,6 +138,31 @@ describe('createApiWithBase', () => {
 		expect(fetchMock).toHaveBeenCalledOnce();
 	});
 
+	it('renames and deletes the selected playlist', async () => {
+		const request = vi.fn(async () => new Response(null, { status: 204 }));
+		const api = createApiWithBase(baseUrl, request);
+		await api.renamePlaylist('p/1', 'New name');
+		await api.deletePlaylist('p/1');
+		const url = baseUrl + 'playlists/p%2F1';
+		expect(request).toHaveBeenNthCalledWith(1, url, {
+			method: 'PATCH',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify({ title: 'New name' })
+		});
+		expect(request).toHaveBeenNthCalledWith(2, url, { method: 'DELETE' });
+	});
+	it('identifies both playlist entries and reports stale moves', async () => {
+		const request = vi.fn(async () => new Response(null, { status: 409 }));
+		const api = createApiWithBase(baseUrl, request);
+		await expect(
+			api.movePlaylistTrack('p/1', { id: 't/1', position: 2048 }, { id: 't/1', position: 0 })
+		).rejects.toMatchObject({ status: 409 });
+		expect(request).toHaveBeenCalledWith(baseUrl + 'playlists/p%2F1/tracks/t%2F1', {
+			method: 'PATCH',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify({ position: 2048, target_position: 0, target_track_id: 't/1' })
+		});
+	});
 	it('removes a track from a playlist at a given position', async () => {
 		const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
 			expect(String(input)).toBe(`${baseUrl}playlists/playlist%2F1/tracks/track%2F1?position=1024`);

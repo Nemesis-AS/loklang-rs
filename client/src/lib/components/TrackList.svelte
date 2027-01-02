@@ -24,7 +24,9 @@
 	let openMenuKey = $state<string | null>(null);
 	let addToPlaylistOpen = $state(false);
 	let selectedTrack = $state<TrackRes | null>(null);
-	let removingPosition = $state<number | null>(null);
+	let busy = $state(false);
+	let drag = $state<{ source: TrackListItem; target: number | null } | null>(null);
+	const editable = $derived(admin && !!playlistId);
 	let errorMessage = $state('');
 
 	function openAddToPlaylist(track: TrackRes) {
@@ -32,23 +34,41 @@
 		addToPlaylistOpen = true;
 	}
 
-	async function removeFromPlaylist(track: TrackListItem) {
-		if (!playlistId || track.position === undefined || removingPosition !== null) return;
-
-		removingPosition = track.position;
+	async function editPlaylist(source: TrackListItem, target: TrackListItem | null) {
+		if (!admin || !playlistId || busy || source.position === undefined) return;
+		if (target && (target.position === undefined || target.position === source.position)) return;
+		busy = true;
 		errorMessage = '';
-
+		openMenuKey = null;
 		try {
-			await createApi().removeTrackFromPlaylist(playlistId, track.id, track.position);
+			const api = createApi();
+			if (target && target.position !== undefined) {
+				await api.movePlaylistTrack(
+					playlistId,
+					{ id: source.id, position: source.position },
+					{ id: target.id, position: target.position }
+				);
+			} else {
+				await api.removeTrackFromPlaylist(playlistId, source.id, source.position);
+			}
 			await invalidateAll();
 		} catch (error) {
-			errorMessage =
-				error instanceof ApiError
-					? `Could not remove track: ${error.message}`
-					: 'Could not remove track. Please try again.';
+			if (error instanceof ApiError && error.status === 409) {
+				await invalidateAll();
+				errorMessage = 'The playlist changed. Check the new order and try again.';
+			} else {
+				errorMessage = `Could not ${target ? 'move' : 'remove'} track. Please try again.`;
+			}
 		} finally {
-			removingPosition = null;
+			busy = false;
 		}
+	}
+
+	function startDrag(event: DragEvent, track: TrackListItem) {
+		if (!event.dataTransfer || busy) return;
+		event.dataTransfer.effectAllowed = 'move';
+		event.dataTransfer.setData('text/plain', track.id);
+		drag = { source: track, target: null };
 	}
 </script>
 
@@ -61,13 +81,55 @@
 		{const rowKey = $derived(`${track.id}-${index}`)}
 		<div
 			role="listitem"
-			class="flex items-center justify-between gap-4 rounded p-2"
+			class={[
+				'flex items-center justify-between gap-4 rounded p-2',
+				drag && {
+					'opacity-50': drag.source.position === track.position,
+					'bg-gray-200': drag.target === track.position && drag.source.position !== track.position
+				}
+			]}
+			ondragover={(event) => {
+				if (drag && track.position !== undefined) {
+					event.preventDefault();
+					drag.target = track.position;
+				}
+			}}
+			ondrop={(event) => {
+				if (!drag) return;
+				event.preventDefault();
+				const { source } = drag;
+				drag = null;
+				void editPlaylist(source, track);
+			}}
 			oncontextmenu={(event) => {
 				event.preventDefault();
 				openMenuKey = rowKey;
 			}}
 		>
 			<div class="flex min-w-0 items-center gap-4">
+				{#if editable && tracks.length > 1 && track.position !== undefined}
+					<span
+						role="img"
+						aria-label="Drag to reorder"
+						draggable={!busy}
+						class="flex h-10 w-6 shrink-0 cursor-grab items-center justify-center text-gray-500 active:cursor-grabbing"
+						title="Drag to reorder"
+						ondragstart={(event) => startDrag(event, track)}
+						ondragend={() => (drag = null)}
+					>
+						<svg aria-hidden="true" viewBox="0 0 20 20" class="size-5" fill="currentColor">
+							<circle cx="7" cy="4" r="1.5" /><circle cx="13" cy="4" r="1.5" /><circle
+								cx="7"
+								cy="10"
+								r="1.5"
+							/><circle cx="13" cy="10" r="1.5" /><circle cx="7" cy="16" r="1.5" /><circle
+								cx="13"
+								cy="16"
+								r="1.5"
+							/>
+						</svg>
+					</span>
+				{/if}
 				<IconButton
 					onclick={() => playTracksWithContext(tracks, index)}
 					aria-label={`Play ${track.title}`}
@@ -89,8 +151,17 @@
 					{track}
 					bind:open={() => openMenuKey === rowKey, (open) => (openMenuKey = open ? rowKey : null)}
 					onaddtoplaylist={admin ? () => openAddToPlaylist(track) : undefined}
-					onremovefromplaylist={admin && playlistId && track.position !== undefined
-						? () => removeFromPlaylist(track)
+					{busy}
+					first={index === 0}
+					last={index === tracks.length - 1}
+					onmove={editable && track.position !== undefined
+						? (offset) => {
+								const target = tracks[index + offset];
+								if (target) void editPlaylist(track, target);
+							}
+						: undefined}
+					onremovefromplaylist={editable && track.position !== undefined
+						? () => editPlaylist(track, null)
 						: undefined}
 				/>
 			</div>

@@ -5,6 +5,7 @@ import type {
 	ArtistRes,
 	CreatePlaylistRes,
 	PlaylistDetail,
+	PlaylistTrack,
 	PlaylistRes,
 	TrackRes
 } from './types.js';
@@ -21,6 +22,7 @@ export class ApiError extends Error {
 	}
 }
 
+type Entry = Pick<PlaylistTrack, 'id' | 'position'>;
 export interface Api {
 	getTracks(): Promise<TrackRes[]>;
 	getAlbums(): Promise<Album[]>;
@@ -33,6 +35,9 @@ export interface Api {
 	getPlaylists(): Promise<PlaylistRes[]>;
 	getPlaylist(playlistId: string): Promise<PlaylistDetail | null>;
 	createPlaylist(title: string): Promise<CreatePlaylistRes>;
+	renamePlaylist(id: string, title: string): Promise<void>;
+	deletePlaylist(id: string): Promise<void>;
+	movePlaylistTrack(id: string, source: Entry, target: Entry): Promise<void>;
 	addTrackToPlaylist(playlistId: string, trackId: string): Promise<void>;
 	removeTrackFromPlaylist(playlistId: string, trackId: string, position: number): Promise<void>;
 }
@@ -100,6 +105,32 @@ export function createApiWithBase(baseUrl: string, fetchFn: FetchLike = fetch): 
 				body: JSON.stringify({ title })
 			});
 			return readJson<CreatePlaylistRes>(response, url);
+		},
+		async renamePlaylist(id, title) {
+			await fetchResource(fetchFn, urlFor('/playlists/' + encodeURIComponent(id)), {
+				method: 'PATCH',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ title })
+			});
+		},
+		async deletePlaylist(id) {
+			await fetchResource(fetchFn, urlFor('/playlists/' + encodeURIComponent(id)), {
+				method: 'DELETE'
+			});
+		},
+		async movePlaylistTrack(id, source, target) {
+			const url = urlFor(
+				'/playlists/' + encodeURIComponent(id) + '/tracks/' + encodeURIComponent(source.id)
+			);
+			await fetchResource(fetchFn, url, {
+				method: 'PATCH',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({
+					position: source.position,
+					target_position: target.position,
+					target_track_id: target.id
+				})
+			});
 		},
 		async addTrackToPlaylist(playlistId, trackId) {
 			const url = urlFor(`/playlists/${encodeURIComponent(playlistId)}`);
