@@ -184,25 +184,24 @@ where
     .await?;
 
     let artist_rows = sqlx::query(
-        "SELECT ta.track_id, ar.artist_name \
+        "SELECT ta.track_id, ar.id, ar.artist_name \
          FROM track_artists AS ta \
          JOIN artists AS ar ON ar.id = ta.artist_id \
          JOIN tracks AS t ON t.id = ta.track_id \
          WHERE t.album_id = ? AND t.deleted_at IS NULL AND ar.deleted_at IS NULL \
-         ORDER BY ar.artist_name",
+         ORDER BY ar.artist_name, ar.id",
     )
     .bind(album_id)
     .fetch_all(&mut *conn)
     .await?;
 
-    let mut artists_by_track: HashMap<String, Vec<String>> = HashMap::new();
+    let mut artists_by_track: HashMap<String, Vec<(String, String)>> = HashMap::new();
     for row in artist_rows {
         let track_id: String = row.get(0);
-        let artist_name: String = row.get(1);
         artists_by_track
             .entry(track_id)
             .or_default()
-            .push(artist_name);
+            .push((row.get(1), row.get(2)));
     }
 
     for track in &mut tracks {

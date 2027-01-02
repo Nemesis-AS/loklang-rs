@@ -19,6 +19,7 @@ const track: TrackRes = {
 	disc_number: 1,
 	checksum: 'abc123',
 	artists: ['Artist One', 'Artist Two'],
+	artist_ids: ['artist-1', 'artist-2'],
 	album: 'Album One'
 };
 

@@ -15,6 +15,7 @@ export interface Track {
 
 export interface TrackRes extends Track {
 	artists: string[];
+	artist_ids: string[];
 	album: string;
 }
 

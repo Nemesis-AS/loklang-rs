@@ -45,12 +45,12 @@
 				<div class="flex flex-wrap items-center gap-2">
 					<CollectionActions {tracks} />
 
-					<button
+					<!-- <button
 						type="button"
 						class="flex items-center gap-2 rounded-md px-4 py-2 text-base text-gray-800 transition-colors duration-300 hover:bg-gray-200 hover:text-gray-900"
 					>
 						<Icon icon="lucide:pencil-line" class="text-lg" /> Edit
-					</button>
+					</button> -->
 				</div>
 			</div>
 		</div>

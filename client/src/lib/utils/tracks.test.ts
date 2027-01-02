@@ -18,6 +18,7 @@ function makeTrack(id: string, title: string): TrackRes {
 		disc_number: null,
 		checksum: id,
 		artists: ['Artist'],
+		artist_ids: ['artist-1'],
 		album: 'Album'
 	};
 }

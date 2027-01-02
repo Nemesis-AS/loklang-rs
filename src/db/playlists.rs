@@ -232,26 +232,25 @@ where
     .await?;
 
     let artist_rows = sqlx::query(
-        "SELECT DISTINCT ta.track_id, ar.artist_name \
+        "SELECT DISTINCT ta.track_id, ar.id, ar.artist_name \
          FROM playlist_tracks AS pt \
          JOIN tracks AS t ON t.id = pt.track_id \
          JOIN track_artists AS ta ON ta.track_id = pt.track_id \
          JOIN artists AS ar ON ar.id = ta.artist_id \
          WHERE pt.playlist_id = ? AND t.deleted_at IS NULL AND ar.deleted_at IS NULL \
-         ORDER BY ar.artist_name",
+         ORDER BY ar.artist_name, ar.id",
     )
     .bind(playlist_id)
     .fetch_all(&mut *conn)
     .await?;
 
-    let mut artists_by_track: HashMap<String, Vec<String>> = HashMap::new();
+    let mut artists_by_track: HashMap<String, Vec<(String, String)>> = HashMap::new();
     for row in artist_rows {
         let track_id: String = row.get(0);
-        let artist_name: String = row.get(1);
         artists_by_track
             .entry(track_id)
             .or_default()
-            .push(artist_name);
+            .push((row.get(1), row.get(2)));
     }
 
     for track in &mut tracks {
@@ -542,5 +541,6 @@ mod tests {
         assert_eq!(json["tracks"][0]["title"], "Song");
         assert_eq!(json["tracks"][0]["album"], "Album");
         assert_eq!(json["tracks"][0]["artists"][0], "Artist");
+        assert_eq!(json["tracks"][0]["artist_ids"][0], "ar1");
     }
 }

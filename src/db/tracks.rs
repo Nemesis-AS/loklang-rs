@@ -57,6 +57,8 @@ pub struct TrackRes {
     track: Track,
     #[sqlx(skip)]
     artists: Vec<String>,
+    #[sqlx(skip)]
+    artist_ids: Vec<String>,
     album: String,
 }
 
@@ -69,8 +71,11 @@ impl TrackRes {
         self.track.filepath
     }
 
-    pub fn set_artists(&mut self, artists: Vec<String>) {
-        self.artists = artists;
+    pub fn set_artists(&mut self, artists: Vec<(String, String)>) {
+        for (id, name) in artists {
+            self.artist_ids.push(id);
+            self.artists.push(name);
+        }
     }
 }
 
@@ -198,19 +203,18 @@ where
         .await?;
 
     let artist_rows = sqlx::query(
-        "SELECT ta.track_id, ar.artist_name FROM track_artists AS ta JOIN artists AS ar ON ar.id = ta.artist_id WHERE ar.deleted_at IS NULL ORDER BY ar.artist_name",
+        "SELECT ta.track_id, ar.id, ar.artist_name FROM track_artists AS ta JOIN artists AS ar ON ar.id = ta.artist_id WHERE ar.deleted_at IS NULL ORDER BY ar.artist_name, ar.id",
     )
     .fetch_all(&mut *conn)
     .await?;
 
-    let mut artists_by_track: HashMap<String, Vec<String>> = HashMap::new();
+    let mut artists_by_track: HashMap<String, Vec<(String, String)>> = HashMap::new();
     for row in artist_rows {
         let track_id: String = row.get(0);
-        let artist_name: String = row.get(1);
         artists_by_track
             .entry(track_id)
             .or_default()
-            .push(artist_name);
+            .push((row.get(1), row.get(2)));
     }
 
     for track in &mut tracks {
@@ -238,9 +242,17 @@ where
             .await?;
 
     if let Some(mut track) = track {
-        let artists: Vec<String> = sqlx::query("SELECT a.artist_name FROM track_artists AS ta JOIN artists AS a ON ta.artist_id = a.id WHERE ta.track_id = ?").bind(&track_id).fetch_all(&mut *conn).await?.iter().map(|row| row.get(0) ).collect();
+        let artists: Vec<(String, String)> = sqlx::query(
+            "SELECT a.id, a.artist_name FROM track_artists AS ta JOIN artists AS a ON ta.artist_id = a.id WHERE ta.track_id = ? ORDER BY a.artist_name, a.id",
+        )
+        .bind(&track_id)
+        .fetch_all(&mut *conn)
+        .await?
+        .iter()
+        .map(|row| (row.get(0), row.get(1)))
+        .collect();
 
-        track.artists = artists;
+        track.set_artists(artists);
 
         Ok(Some(track))
     } else {

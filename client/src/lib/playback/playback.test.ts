@@ -19,6 +19,7 @@ function track(id: string): TrackRes {
 		id,
 		title: id,
 		artists: [],
+		artist_ids: [],
 		album: '',
 		duration: 30,
 		filepath: id,

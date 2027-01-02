@@ -1,15 +1,22 @@
 <script lang="ts">
+	import { resolve } from '$app/paths';
 	import Icon from '@iconify/svelte';
 
 	import CoverArt from '#lib/components/ui/CoverArt.svelte';
 	import IconButton from '#lib/components/ui/IconButton.svelte';
 
-	import { formatArtists, formatDuration } from '#lib/utils/format.js';
-
 	import { layoutState } from '#lib/playback/layoutState.svelte.js';
 	import { playerState } from '#lib/playback/playerState.svelte.js';
 
 	const currentTrack = $derived(playerState.currentTrack);
+	const artistLinks = $derived(
+		currentTrack
+			? currentTrack.artists.map((name, index) => ({
+					id: currentTrack.artist_ids[index] ?? null,
+					name
+				}))
+			: []
+	);
 
 	function hidePanel() {
 		layoutState.activePanel = null;
@@ -34,10 +41,27 @@
 					class="mx-auto mb-4 w-full rounded"
 				/>
 				<h2 class="text-xl font-semibold">{currentTrack.title}</h2>
-				<p class="text-gray-600">{formatArtists(currentTrack.artists)}</p>
-				<p class="text-gray-500">{currentTrack.album}</p>
+				<p class="text-gray-600">
+					{#each artistLinks as artist, index (index)}{index > 0 ? ', ' : ''}{#if artist.id}<a
+								href={resolve('/(library)/artists/[artistId]', { artistId: artist.id })}
+								class="hover:text-gray-900 hover:underline"
+							>
+								{artist.name}
+							</a>{:else}{artist.name}{/if}{/each}
+				</p>
 				<p class="text-gray-500">
-					{formatDuration(currentTrack.duration)}
+					{#if currentTrack.album_id && currentTrack.album}
+						<a
+							href={resolve('/(library)/albums/[albumId]', {
+								albumId: currentTrack.album_id
+							})}
+							class="hover:text-gray-700 hover:underline"
+						>
+							{currentTrack.album}
+						</a>
+					{:else if currentTrack.album}
+						{currentTrack.album}
+					{/if}
 				</p>
 			</div>
 		{/if}
